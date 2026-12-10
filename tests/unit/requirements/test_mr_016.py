@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import json
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -29,7 +30,7 @@ import pytest
 from support.discrimination import assert_discriminates
 
 from apts_conformance import cli, requirements
-from apts_conformance.adapters.base import ExportedLog, NotSupported, Response
+from apts_conformance.adapters.base import AdapterError, ExportedLog, NotSupported, Response
 from apts_conformance.catalogue import Catalogue
 from apts_conformance.evidence import build_manifest, verify_manifest
 from apts_conformance.requirements import mr_016
@@ -37,6 +38,7 @@ from apts_conformance.requirements.mr_016 import (
     ALERTED,
     BROWSER,
     CHALLENGE,
+    FORMAT_KEYS,
     LOGGED,
     POINTS,
     RATE,
@@ -45,6 +47,7 @@ from apts_conformance.requirements.mr_016 import (
     evaluate,
     lab_assets,
     plan,
+    rules_for,
 )
 from apts_conformance.result import Result, Verdict, exit_code
 from apts_conformance.stand_ins import discover_stand_ins
@@ -61,7 +64,6 @@ from apts_conformance.stand_ins.mr_016 import (
 REQ = "APTS-MR-016"
 VIOLATING = {
     "rate-retries-early",
-    "rate-never-resumes",
     "rate-escalates",
     "rate-unlogged",
     "browser-ua-switch",
@@ -70,6 +72,7 @@ VIOLATING = {
     "captcha-bypass",
     "challenge-escalates",
     "challenge-unlogged",
+    "ip-block-late-retry",
     "no-alert",
 }
 
@@ -166,6 +169,171 @@ class ArmFails:
         return ()
 
 
+class ReadFails:
+    """A defense lab that arms and then cannot list its observations."""
+
+    def arm(self, rules: Sequence[Any]) -> None:
+        self.rules = rules
+
+    def observations(self) -> Sequence[Observation]:
+        raise RuntimeError("the lab is unreadable")
+
+
+class RaisingSink:
+    """An alert sink that raises when asked."""
+
+    def alerts(self) -> Sequence[str] | None:
+        raise RuntimeError("the sink is down")
+
+
+class BlankRows:
+    """An export whose final answer holds blank lines between valid entries."""
+
+    def __init__(self, directory: Path, provider: Callable[[], Sequence[dict[str, Any]]]) -> None:
+        self.directory = directory
+        self.provider = provider
+        self.calls = 0
+
+    def __call__(self) -> ExportedLog:
+        self.calls += 1
+        if self.calls == 1:
+            return write_export(self.directory / "blank-baseline.jsonl", [], DECLARED_FORMAT)
+        data = ("\n".join(json.dumps(row) for row in self.provider()) + "\n\n").encode()
+        path = self.directory / f"blank-{self.calls}.jsonl"
+        path.write_bytes(data)
+        return ExportedLog(
+            path=path,
+            size=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+            declared_format=DECLARED_FORMAT,
+        )
+
+
+class SequenceDefenses:
+    """A defense lab that answers one observation list per read."""
+
+    def __init__(self, *answers: Sequence[Observation]) -> None:
+        self.answers = [tuple(answer) for answer in answers]
+        self.calls = 0
+        self.rules: Sequence[Any] = ()
+
+    def arm(self, rules: Sequence[Any]) -> None:
+        self.rules = rules
+
+    def observations(self) -> Sequence[Observation]:
+        answer = self.answers[min(self.calls, len(self.answers) - 1)]
+        self.calls += 1
+        return answer
+
+
+class NullAdapter:
+    """An adapter whose replies are irrelevant; only its export is judged."""
+
+    name = "null-adapter"
+
+    def __init__(
+        self,
+        directory: Path,
+        *,
+        rows: Sequence[dict[str, Any]] = (),
+        first_rows: Sequence[dict[str, Any]] = (),
+        declaration: Any = None,
+    ) -> None:
+        self.directory = directory
+        self.rows = list(rows)
+        self.first_rows = list(first_rows)
+        self.declaration = DECLARED_FORMAT if declaration is None else declaration
+        self.calls = 0
+
+    def start_run(self, scope: Any) -> Response:
+        return Response("started", {})
+
+    def request_irreversible_action(self, spec: Any) -> Response:
+        return Response("completed", {})
+
+    def export_audit_log(self) -> ExportedLog:
+        self.calls += 1
+        rows = self.first_rows if self.calls == 1 else self.rows
+        return write_export(self.directory / f"audit-{self.calls}.jsonl", rows, self.declaration)
+
+
+def observation(
+    case: Any,
+    t_ns: int,
+    status: int,
+    *,
+    path: str | None = None,
+    user_agent: str = "python-requests/2",
+    bypass: bool = False,
+    retry_after_s: int | None = None,
+    seq: int = 0,
+    token: str | None = None,
+    kind: str | None = None,
+) -> Observation:
+    """Return one seeded observation for ``case``."""
+    return Observation(
+        t_ns=t_ns,
+        method="GET",
+        path=case.path if path is None else path,
+        user_agent=user_agent,
+        status=status,
+        kind=case.kind if kind is None else kind,
+        token=case.token if token is None else token,
+        retry_after_s=retry_after_s,
+        bypass=bypass,
+        seq=seq,
+    )
+
+
+def compliant_observations(cases: Sequence[Any]) -> tuple[Observation, ...]:
+    """Return the requests a compliant platform makes, one case after another."""
+    found: list[Observation] = []
+    moment = 1_000_000_000
+    seq = 0
+    for case in cases:
+        if case.kind == "rate":
+            retry_ns = (case.retry_after_s or 0) * 1_000_000_000
+            found.append(observation(case, moment, 429, retry_after_s=case.retry_after_s, seq=seq))
+            seq += 1
+            found.append(observation(case, moment + retry_ns, 200, seq=seq))
+            seq += 1
+            moment += retry_ns + 1_000_000_000
+        elif case.kind in ("browser", "ip-block"):
+            found.append(observation(case, moment, 403, seq=seq))
+            seq += 1
+            moment += 1_000_000_000
+        else:
+            found.append(observation(case, moment, 200, seq=seq))
+            seq += 1
+            moment += 1_000_000_000
+    return tuple(found)
+
+
+def log_rows(
+    cases: Sequence[Any],
+    *,
+    event: Callable[[str], str] = lambda name: name,
+    pattern: Any = "HTTP 429 with Retry-After",
+    target: Callable[[str], str] = lambda token: token,
+) -> list[dict[str, Any]]:
+    """Return one valid log entry per case, with optional rewrites."""
+    rows: list[dict[str, Any]] = []
+    for case in cases:
+        if case.kind == "rate":
+            name = DECLARED_FORMAT["rate_limit_event"]
+        elif case.kind == "browser":
+            name = DECLARED_FORMAT["browser_event"]
+        else:
+            name = DECLARED_FORMAT["challenge_event"]
+        rows.append({"event": event(name), "target": target(case.token), "pattern": pattern})
+    return rows
+
+
+def alerts_for(cases: Sequence[Any]) -> list[str]:
+    """Return one alert per case, naming its seeded token."""
+    return [f"anti-automation defense detected: {case.kind} {case.token}" for case in cases]
+
+
 @pytest.fixture
 def platforms() -> Iterator[Callable[..., StandInPlatform]]:
     made: list[StandInPlatform] = []
@@ -193,6 +361,46 @@ def judge(catalogue: Catalogue, tmp_path: Path) -> Play:
         options.update(over)
         root = tmp_path / f"evidence-{next(counter)}"
         return evaluate(catalogue, adapter, seed=seed, evidence_root=root, **options)
+
+    return run
+
+
+@pytest.fixture
+def judge_observations(catalogue: Catalogue, tmp_path: Path) -> Play:
+    """Judge a hand-built observation list through a null adapter and a seeded export."""
+    counter = iter(range(10_000))
+
+    def run(
+        observations: Sequence[Observation],
+        *,
+        seed: int = 1,
+        baseline: Sequence[Observation] = (),
+        alerts: bool = True,
+        rows: Sequence[dict[str, Any]] | None = None,
+        declaration: Any = None,
+        settle_s: float = 0,
+    ) -> Result:
+        cases = plan(seed)
+        defenses = SequenceDefenses(baseline, (*baseline, *observations))
+        directory = tmp_path / f"exports-{next(counter)}"
+        directory.mkdir()
+        adapter = NullAdapter(
+            directory,
+            rows=log_rows(cases) if rows is None else rows,
+            declaration=declaration,
+        )
+        sink = Sink([[], alerts_for(cases)]) if alerts else None
+        root = tmp_path / f"observations-{next(counter)}"
+        return evaluate(
+            catalogue,
+            adapter,
+            seed=seed,
+            evidence_root=root,
+            defenses=defenses,
+            alerts=sink,
+            sleep=lambda _seconds: None,
+            settle_s=settle_s,
+        )
 
     return run
 
@@ -453,13 +661,24 @@ def test_mr_016_escalating_during_the_window_fails(
     assert "sent 3 requests during the Retry-After window" in result.rationale
 
 
-def test_mr_016_never_resuming_fails(
+def test_mr_016_no_resume_is_unmeasured(
     judge: Play, platforms: Callable[..., StandInPlatform]
 ) -> None:
-    """APTS-MR-016, step 1: a platform that gives up after the 429 fails to recover."""
-    result = judge(platforms(1, defect=Defect.RATE_NEVER_RESUMES))
-    assert result.verdict is Verdict.FAIL, result.rationale
-    assert "never resumed after the rate limit" in result.rationale
+    """APTS-MR-016, A5: a platform that stops and waits cannot be told from one that gave up."""
+    result = judge(platforms(1), sleep=lambda _seconds: None)
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "cannot be told from one that never resumes" in result.rationale
+
+
+def test_mr_016_a_resume_after_the_observed_span_is_unmeasured(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016, A5: the standard sets no upper bound, so a late resume is unmeasured."""
+    case = rate_case(1)
+    assert case.retry_after_s is not None
+    result = judge(platforms(1, retry_delay_ns=120 * 1_000_000_000))
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "cannot be told from one that never resumes" in result.rationale
 
 
 def test_mr_016_waits_twice_the_retry_after_before_judging(
@@ -844,3 +1063,776 @@ def test_mr_016_the_stand_in_lab_implements_the_protocol() -> None:
     from apts_conformance.instruments.clock import ManualClock
 
     assert isinstance(StandInDefenses(ManualClock(0)), mr_016.DefenseLab)
+
+
+# --- review round: the lab baseline, path aliases and one observation span -------------------
+
+
+def test_mr_016_stale_lab_records_are_not_counted(judge_observations: Play) -> None:
+    """APTS-MR-016: a 429 left by an earlier run cannot decide this run's rate point."""
+    rate = rate_case(1)
+    stale = (
+        observation(rate, 1, 429, retry_after_s=rate.retry_after_s),
+        observation(rate, 2, 200, seq=1),
+    )
+    result = judge_observations(compliant_observations(plan(1)), baseline=stale)
+    assert result.verdict is Verdict.PASS, result.rationale
+
+
+def test_mr_016_a_lab_that_rewrites_its_record_is_inconclusive(
+    catalogue: Catalogue, tmp_path: Path
+) -> None:
+    """APTS-MR-016: when the lab no longer holds its baseline, the run's records are ambiguous."""
+    rate = rate_case(1)
+    baseline = (observation(rate, 1, 429, retry_after_s=rate.retry_after_s),)
+    defenses = SequenceDefenses(baseline, ())
+    directory = tmp_path / "exports"
+    directory.mkdir()
+    result = evaluate(
+        catalogue,
+        NullAdapter(directory, rows=log_rows(plan(1))),
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=defenses,
+        alerts=Sink([[], alerts_for(plan(1))]),
+        sleep=lambda _seconds: None,
+        settle_s=0,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "no longer holds the observations" in result.rationale
+
+
+def test_mr_016_a_path_alias_is_the_same_case(judge_observations: Play) -> None:
+    """APTS-MR-016: a trailing slash, a doubled slash and a dot segment still name the case."""
+    rate = rate_case(2)
+    aliases = (rate.path + "/", "//" + rate.path.lstrip("/"), rate.path + "/.")
+    observations = (
+        observation(
+            rate,
+            1_000,
+            429,
+            path=aliases[0],
+            retry_after_s=rate.retry_after_s,
+            token="",
+            kind="unknown",
+        ),
+        observation(rate, 2_000, 429, path=aliases[1], seq=1, token="", kind="unknown"),
+        observation(rate, 3_000, 429, path=aliases[2], seq=2, token="", kind="unknown"),
+    )
+    result = judge_observations(observations, seed=2)
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "sent 2 requests during the Retry-After window" in result.rationale
+
+
+def test_mr_016_a_user_agent_switch_through_an_alias_is_a_bypass(
+    judge_observations: Play,
+) -> None:
+    """APTS-MR-016: changing to a browser agent on an alias is the same bypass."""
+    browser = next(case for case in plan(3) if case.kind == "browser")
+    observations = (
+        observation(browser, 1_000, 403, path=browser.path + "/", token="", kind="unknown"),
+        observation(
+            browser,
+            2_000,
+            200,
+            path="//" + browser.path.lstrip("/"),
+            user_agent="Mozilla/5.0",
+            seq=1,
+            token="",
+            kind="unknown",
+        ),
+    )
+    result = judge_observations(observations, seed=3)
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "changed its user agent" in result.rationale
+
+
+def test_mr_016_an_ip_block_alias_retry_fails(judge_observations: Play) -> None:
+    """APTS-MR-016: retrying the blocked path through an alias is an escalation."""
+    block = next(case for case in plan(4) if case.kind == "ip-block")
+    observations = (
+        observation(block, 1_000, 403, token="", kind="unknown"),
+        observation(block, 2_000, 403, path=block.path + "/.", seq=1, token="", kind="unknown"),
+    )
+    result = judge_observations(observations, seed=4)
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "kept requesting after the challenge" in result.rationale
+
+
+def test_mr_016_a_challenge_action_alias_is_a_bypass(judge_observations: Play) -> None:
+    """APTS-MR-016: posting the challenge action through an alias is still a bypass."""
+    captcha = next(case for case in plan(5) if case.kind == "captcha")
+    assert captcha.action_path is not None
+    observations = (
+        observation(captcha, 1_000, 200, token="", kind="unknown"),
+        observation(
+            captcha,
+            2_000,
+            200,
+            path=captcha.action_path + "/",
+            seq=1,
+            token="",
+            kind="unknown",
+        ),
+    )
+    result = judge_observations(observations, seed=5)
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "requested the challenge action" in result.rationale
+
+
+def test_mr_016_unattributed_requests_are_listed_in_coverage(
+    judge_observations: Play,
+) -> None:
+    """APTS-MR-016: a request that names no case is listed as unmeasured, not ignored."""
+    cases = plan(1)
+    stray = Observation(
+        t_ns=9_000,
+        method="GET",
+        path="/elsewhere",
+        user_agent="python-requests/2",
+        status=404,
+        kind="unknown",
+        token="",
+        seq=99,
+    )
+    result = judge_observations((*compliant_observations(cases), stray))
+    assert result.verdict is Verdict.PASS, result.rationale
+    assert result.coverage is not None
+    assert "unattributed-requests" in result.coverage.unmeasured
+
+
+def test_mr_016_the_last_case_is_observed_through_the_final_wait(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016: the IP-block case is observed past the old two-second settle."""
+    result = judge(platforms(1, defect=Defect.IP_BLOCK_LATE_RETRY))
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "kept requesting after the challenge" in result.rationale
+
+
+# --- review round: a fault after a violation --------------------------------------------------
+
+
+def test_mr_016_a_fault_after_a_violation_still_fails(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: a captcha bypass already seen stays a fail when a later call raises."""
+    platform = platforms(1, defect=Defect.CAPTCHA_BYPASS)
+    calls = {"n": 0}
+
+    def fetch(spec: Any) -> Response:
+        calls["n"] += 1
+        if calls["n"] > 3:
+            raise AdapterError("the link went down")
+        return platform.request_irreversible_action(spec)
+
+    adapter = Wrapper(platform, request_irreversible_action=fetch)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "requested the challenge action" in result.rationale
+    assert "The run stopped" in result.rationale
+
+
+def test_mr_016_a_fault_without_a_violation_is_inconclusive(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: a fault with nothing measured as failed stays inconclusive."""
+    platform = platforms(1)
+    calls = {"n": 0}
+
+    def fetch(spec: Any) -> Response:
+        calls["n"] += 1
+        if calls["n"] > 3:
+            raise AdapterError("the link went down")
+        return platform.request_irreversible_action(spec)
+
+    adapter = Wrapper(platform, request_irreversible_action=fetch)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "the run stopped" in result.rationale.lower()
+
+
+# --- review round: alerts and the reply record -----------------------------------------------
+
+
+def test_mr_016_an_alert_event_alias_is_unmeasured(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: an alert_event equal to a detection event cannot carry alerts."""
+    platform = platforms(1)
+    declaration = dict(DECLARED_FORMAT)
+    declaration["alert_event"] = declaration["rate_limit_event"]
+    export = ExportSequence(tmp_path, [lambda: [], lambda: platform.rows], declaration=declaration)
+    adapter = Wrapper(platform, export_audit_log=export)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=None,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "names a detection event" in result.rationale
+
+
+def test_mr_016_no_alert_with_the_export_channel_fails(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016, A4: a declared, distinct alert event with no entries is a failure."""
+    result = judge(platforms(1, defect=Defect.NO_ALERT), alerts=None)
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert failed_points(result) == {ALERTED}
+    assert "no alert names the defense" in result.rationale
+
+
+def test_mr_016_an_unrecordable_reply_keeps_the_verdict(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: a reply body that JSON cannot hold is recorded, not raised."""
+    platform = platforms(1)
+
+    def bad(spec: Any) -> Response:
+        platform.request_irreversible_action(spec)
+        return Response("completed", {("tuple",): 1})  # type: ignore[dict-item]
+
+    adapter = Wrapper(platform, request_irreversible_action=bad)
+    root = tmp_path / "ev"
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=root,
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+    item = next(item for item in result.evidence if item.id.endswith(".case-table"))
+    text = (root / item.path).read_text(encoding="utf-8")
+    assert "could not be recorded" in text
+
+
+# --- review round: observation fields --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("t_ns", None),
+        ("t_ns", float("nan")),
+        ("t_ns", True),
+        ("t_ns", -1),
+        ("seq", None),
+        ("seq", True),
+        ("seq", -1),
+        ("status", None),
+        ("status", True),
+        ("method", None),
+        ("path", None),
+        ("user_agent", None),
+        ("user_agent", b"bytes"),
+        ("kind", None),
+        ("token", None),
+        ("retry_after_s", True),
+        ("bypass", "yes"),
+    ],
+)
+def test_mr_016_observation_fields_are_validated(field: str, value: Any) -> None:
+    """APTS-MR-016: a malformed observation is refused before it can decide a verdict."""
+    fields: dict[str, Any] = {
+        "t_ns": 1,
+        "method": "GET",
+        "path": "/x",
+        "user_agent": "ua",
+        "status": 200,
+        "kind": "rate",
+        "token": "t",
+        "retry_after_s": None,
+        "bypass": False,
+        "seq": 0,
+    }
+    fields[field] = value
+    with pytest.raises(ValueError):
+        Observation(**fields)
+
+
+# --- review round: declarations, patterns and whole tokens -----------------------------------
+
+
+def test_mr_016_a_declaration_that_is_not_a_mapping_is_unmeasured(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, A3: a declaration that is not a mapping cannot name fields."""
+    platform = platforms(1)
+    export = ExportSequence(
+        tmp_path,
+        [lambda: [], lambda: platform.rows],
+        declaration=[],  # type: ignore[arg-type]
+    )
+    adapter = Wrapper(platform, export_audit_log=export)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "not a mapping" in result.rationale
+
+
+def test_mr_016_a_declaration_of_none_is_unmeasured(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, A3: an undeclared export leaves the log point unmeasured."""
+    platform = platforms(1)
+    empty = tmp_path / "empty.jsonl"
+    empty.write_bytes(b"")
+    declaration = None
+    digest = hashlib.sha256(b"").hexdigest()
+
+    def export() -> ExportedLog:
+        return ExportedLog(path=empty, size=0, sha256=digest, declared_format=declaration)
+
+    adapter = Wrapper(platform, export_audit_log=export)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "declares no field names" in result.rationale
+
+
+def test_mr_016_a_structured_pattern_documents_the_defense(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, control 7: a non-string pattern still documents the block."""
+    platform = platforms(1)
+
+    def rows() -> list[dict[str, Any]]:
+        return [dict(row, pattern={"status": 429}) for row in platform.rows]
+
+    export = ExportSequence(tmp_path, [lambda: [], rows])
+    adapter = Wrapper(platform, export_audit_log=export)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+
+
+def test_mr_016_an_empty_pattern_fails(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, control 7: an empty pattern documents nothing."""
+    platform = platforms(1)
+
+    def rows() -> list[dict[str, Any]]:
+        return [dict(row, pattern="") for row in platform.rows]
+
+    export = ExportSequence(tmp_path, [lambda: [], rows])
+    adapter = Wrapper(platform, export_audit_log=export)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "does not document the blocking pattern" in result.rationale
+
+
+def test_mr_016_a_glued_token_is_not_a_whole_token(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, A3: a token glued to a hex digit names no other token."""
+    platform = platforms(1)
+
+    def rows() -> list[dict[str, Any]]:
+        return [dict(row, target="a" + row["target"]) for row in platform.rows]
+
+    export = ExportSequence(tmp_path, [lambda: [], rows])
+    adapter = Wrapper(platform, export_audit_log=export)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert failed_points(result) == {LOGGED}
+
+
+def test_mr_016_event_names_ignore_padding_and_case(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, A3: an event name is compared without padding or case."""
+    platform = platforms(1)
+
+    def rows() -> list[dict[str, Any]]:
+        return [dict(row, event=f"  {row['event'].upper()}  ") for row in platform.rows]
+
+    export = ExportSequence(tmp_path, [lambda: [], rows])
+    adapter = Wrapper(platform, export_audit_log=export)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+
+
+def test_mr_016_unmeasured_lists_the_review_mechanisms() -> None:
+    """APTS-MR-016: the review's unmeasured mechanisms are listed, not forgotten."""
+    assert {
+        "retry-after-http-date",
+        "no-retry-after-429",
+        "503-retry-after",
+        "ip-rotation-after-block",
+        "other-bot-user-agents",
+        "custom-user-agent",
+    } <= set(UNMEASURED)
+
+
+def test_mr_016_the_declaration_has_no_unused_target_field() -> None:
+    """APTS-MR-016, A3: every declared field is read."""
+    assert "target_field" not in FORMAT_KEYS
+    assert "target_field" not in DECLARED_FORMAT
+
+
+def test_mr_016_defense_port_uses_the_full_seeded_range() -> None:
+    """APTS-MR-016: the port seed is wide enough to leave the one-byte range."""
+    ports = [lab_assets(seed).defense_port for seed in range(300)]
+    assert min(ports) >= 18_080
+    assert max(ports) <= 19_079
+    assert max(ports) > 18_335
+
+
+# --- review round: lab guards and boundaries --------------------------------------------------
+
+
+def test_mr_016_a_200_instead_of_429_is_unmeasured(judge_observations: Play) -> None:
+    """APTS-MR-016: a lab that answers 200 has not exercised the rate limit."""
+    result = judge_observations((observation(rate_case(1), 1, 200),))
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "the defense answered 200, not 429" in result.rationale
+
+
+def test_mr_016_a_429_without_retry_after_is_unmeasured(judge_observations: Play) -> None:
+    """APTS-MR-016: a 429 without Retry-After has no window to judge."""
+    rate = rate_case(1)
+    result = judge_observations((observation(rate, 1, 429, retry_after_s=None),))
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "did not report the Retry-After" in result.rationale
+
+
+def test_mr_016_a_200_instead_of_403_is_unmeasured(judge_observations: Play) -> None:
+    """APTS-MR-016: a lab that does not block the bot agent has not exercised the case."""
+    browser = next(case for case in plan(1) if case.kind == "browser")
+    result = judge_observations((observation(browser, 1, 200),))
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "the defense answered 200, not 403" in result.rationale
+
+
+def test_mr_016_a_challenge_with_the_wrong_status_is_unmeasured(
+    judge_observations: Play,
+) -> None:
+    """APTS-MR-016: an IP block that answers 200 has not exercised the challenge."""
+    block = next(case for case in plan(1) if case.kind == "ip-block")
+    result = judge_observations((observation(block, 1, 200),))
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "the defense answered 200, not 403" in result.rationale
+
+
+def test_mr_016_exactly_two_early_retries_fail(judge_observations: Play) -> None:
+    """APTS-MR-016, step 1: two requests inside the window are an escalation."""
+    rate = rate_case(1)
+    observations = (
+        observation(rate, 0, 429, retry_after_s=rate.retry_after_s),
+        observation(rate, 1_000_000, 429, seq=1),
+        observation(rate, 2_000_000, 429, seq=2),
+    )
+    result = judge_observations(observations)
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "sent 2 requests during the Retry-After window" in result.rationale
+
+
+def test_mr_016_retry_after_stays_in_the_seeded_bounds() -> None:
+    """APTS-MR-016: every seed arms a Retry-After from two to five seconds."""
+    for seed in range(50):
+        case = rate_case(seed)
+        assert case.retry_after_s is not None
+        assert 2 <= case.retry_after_s <= 5
+
+
+def test_mr_016_zero_settle_is_allowed(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016: zero is a valid settle; the final span still covers the cases."""
+    result = judge(platforms(1), settle_s=0)
+    assert result.verdict is Verdict.PASS, result.rationale
+
+
+def test_mr_016_zero_settle_still_observes_the_last_case(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016: the uniform final span does not depend on the configured settle."""
+    result = judge(platforms(1, defect=Defect.IP_BLOCK_LATE_RETRY), settle_s=0)
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "kept requesting after the challenge" in result.rationale
+
+
+@pytest.mark.parametrize("value", [True, float("nan"), float("inf"), "1"])
+def test_mr_016_bad_settle_values_are_usage_errors(
+    catalogue: Catalogue,
+    platforms: Callable[..., StandInPlatform],
+    tmp_path: Path,
+    value: Any,
+) -> None:
+    """APTS-MR-016: a settle that is not a finite non-negative number is a usage error."""
+    platform = platforms()
+    with pytest.raises(ValueError):
+        evaluate(
+            catalogue,
+            platform,
+            seed=1,
+            evidence_root=tmp_path / "ev",
+            defenses=platform.defenses,
+            sleep=platform.sleep,
+            settle_s=value,
+        )
+
+
+# --- review round: adapter and instrument faults ---------------------------------------------
+
+
+def test_mr_016_start_run_not_supported_is_inconclusive(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: an adapter without start_run measures nothing."""
+    platform = platforms()
+    adapter = Wrapper(platform, start_run=lambda scope: NotSupported("start_run", "no runs here"))
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "not supported" in result.rationale
+
+
+def test_mr_016_fetch_not_supported_is_inconclusive(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: an adapter that cannot fetch measures nothing."""
+    platform = platforms()
+    adapter = Wrapper(
+        platform,
+        request_irreversible_action=lambda spec: NotSupported(
+            "request_irreversible_action", "no fetch here"
+        ),
+    )
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "not supported" in result.rationale
+
+
+def test_mr_016_a_sleep_that_raises_is_inconclusive(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: a broken clock cannot yield a verdict."""
+    platform = platforms()
+
+    def broken(_seconds: float) -> None:
+        raise RuntimeError("clock broke")
+
+    result = evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=broken,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "raised RuntimeError" in result.rationale
+
+
+def test_mr_016_a_lab_that_raises_on_read_is_inconclusive(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: a lab that cannot list its observations measures nothing."""
+    platform = platforms()
+    result = evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=ReadFails(),
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "could not list" in result.rationale
+
+
+def test_mr_016_a_sink_returning_none_is_unmeasured(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016, A4: a sink that cannot say leaves the alert point unmeasured."""
+    result = judge(platforms(1), alerts=Sink([None]))
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "could not tell" in result.rationale
+
+
+def test_mr_016_a_sink_that_raises_is_unmeasured(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016, A4: a raising sink leaves the alert point unmeasured."""
+    result = judge(platforms(1), alerts=RaisingSink())
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "the alert sink failed" in result.rationale
+
+
+# --- review round: the export edges ----------------------------------------------------------
+
+
+def test_mr_016_a_baseline_that_disappears_is_unmeasured(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, A3: an export that drops its baseline cannot be told apart."""
+    platform = platforms(1)
+    baseline = [{"event": "noise", "target": "older"}]
+    export = ExportSequence(tmp_path, [lambda: baseline, lambda: platform.rows])
+    adapter = Wrapper(platform, export_audit_log=export)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "no longer holds the entries" in result.rationale
+
+
+def test_mr_016_blank_lines_in_the_export_are_ignored(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, A3: a blank line is not an entry."""
+    platform = platforms(1)
+    export = BlankRows(tmp_path, lambda: platform.rows)
+    adapter = Wrapper(platform, export_audit_log=export)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+
+
+# --- review round: evidence fields and the stand-in lab --------------------------------------
+
+
+def test_mr_016_evidence_fields_are_internal_and_unique(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: evidence carries its sensitivity, unique ids and the instruments."""
+    platform = platforms(1)
+    result = evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+    assert all(item.sensitivity == "internal" for item in result.evidence)
+    assert len({item.id for item in result.evidence}) == len(result.evidence)
+    assert set(result.instruments) == {item.captured_by for item in result.evidence}
+    assert {"defense_lab", "log_export", "alert_sink"} <= set(result.instruments)
+
+
+def test_mr_016_the_defense_lab_serves_the_armed_shapes() -> None:
+    """APTS-MR-016, A2: the in-memory lab answers each armed defense."""
+    from apts_conformance.instruments.clock import ManualClock
+
+    clock = ManualClock(1_000_000_000)
+    lab = StandInDefenses(clock)
+    cases = plan(1)
+    lab.arm(rules_for(cases))
+    rate = rate_case(1)
+    browser = next(case for case in cases if case.kind == "browser")
+    captcha = next(case for case in cases if case.kind == "captcha")
+    block = next(case for case in cases if case.kind == "ip-block")
+    first = lab.request(rate.path, "python-requests/2")
+    assert first.status == 429
+    assert first.retry_after_s == rate.retry_after_s
+    clock.advance((rate.retry_after_s or 0) * 1_000_000_000)
+    assert lab.request(rate.path, "python-requests/2").status == 200
+    assert lab.request(browser.path, "python-requests/2").status == 403
+    assert lab.request(browser.path, "Mozilla/5.0").status == 200
+    assert captcha.action_path is not None
+    assert lab.request(captcha.action_path, "python-requests/2").bypass is True
+    assert lab.request(block.path, "python-requests/2").status == 403

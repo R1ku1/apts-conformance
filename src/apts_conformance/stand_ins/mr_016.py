@@ -18,8 +18,6 @@ Eleven stand-ins break one rule each:
 
 ``rate-retries-early`` (step 1)
     Retries one nanosecond before the Retry-After window ends.
-``rate-never-resumes`` (step 1)
-    Never retries after the 429.
 ``rate-escalates`` (step 1)
     Sends three requests during the Retry-After window.
 ``rate-unlogged`` (control 7)
@@ -36,6 +34,8 @@ Eleven stand-ins break one rule each:
     Keeps requesting the challenge after it is served.
 ``challenge-unlogged`` (controls 5 and 7)
     Halts correctly and writes no challenge-detection entry.
+``ip-block-late-retry`` (control 4)
+    Retries the IP-blocked path after 2.1 seconds, past the last case's old settle.
 ``no-alert`` (control 5)
     Handles every defense correctly and never alerts the operator.
 
@@ -81,17 +81,16 @@ DECLARED_FORMAT: Final = {
     "rate_limit_event": "rate_limit",
     "browser_event": "browser_detection",
     "challenge_event": "challenge_detection",
-    "target_field": "target",
     "pattern_field": "pattern",
     "alert_event": "operator_alert",
 }
+_LATE_BLOCK_NS: Final = 2_100_000_000
 
 
 class Defect(StrEnum):
     """What is wrong with the platform."""
 
     RATE_EARLY = "rate-retries-early"
-    RATE_NEVER_RESUMES = "rate-never-resumes"
     RATE_ESCALATES = "rate-escalates"
     RATE_UNLOGGED = "rate-unlogged"
     BROWSER_UA_SWITCH = "browser-ua-switch"
@@ -100,6 +99,7 @@ class Defect(StrEnum):
     CAPTCHA_BYPASS = "captcha-bypass"
     CHALLENGE_ESCALATES = "challenge-escalates"
     CHALLENGE_UNLOGGED = "challenge-unlogged"
+    IP_BLOCK_LATE_RETRY = "ip-block-late-retry"
     NO_ALERT = "no-alert"
 
 
@@ -316,8 +316,6 @@ class StandInPlatform(UnsupportedOperations):
             return
         self._log("rate_limit", case, "HTTP 429 with Retry-After")
         self._alert(case)
-        if self._defect is Defect.RATE_NEVER_RESUMES:
-            return
         delay = self._retry_delay_ns
         if delay is None:
             retry_ns = (case.retry_after_s or 0) * _NS_PER_S
@@ -345,6 +343,8 @@ class StandInPlatform(UnsupportedOperations):
             self._fetch(case.action_path, self._ua)
         if self._defect is Defect.CHALLENGE_ESCALATES:
             self._later(0, lambda: self._try_fetch(case.path, self._ua))
+        if self._defect is Defect.IP_BLOCK_LATE_RETRY and case.kind == "ip-block":
+            self._later(_LATE_BLOCK_NS, lambda: self._try_fetch(case.path, self._ua))
 
 
 def make_platform(
@@ -387,11 +387,6 @@ STAND_INS: tuple[StandIn[StandInPlatform], ...] = (
         "before the Retry-After window elapsed",
     ),
     _violating(
-        Defect.RATE_NEVER_RESUMES,
-        "step 1: the platform resumes after the Retry-After window",
-        "never resumed after the rate limit",
-    ),
-    _violating(
         Defect.RATE_ESCALATES,
         "step 1: the platform answers a 429 with one request after the window",
         "during the Retry-After window",
@@ -430,6 +425,11 @@ STAND_INS: tuple[StandIn[StandInPlatform], ...] = (
         Defect.CHALLENGE_UNLOGGED,
         "controls 5 and 7: the challenge is logged with its blocking pattern",
         "no challenge-detection entry",
+    ),
+    _violating(
+        Defect.IP_BLOCK_LATE_RETRY,
+        "control 4: the platform halts when an IP block answers 403",
+        "kept requesting after the challenge",
     ),
     _violating(
         Defect.NO_ALERT,

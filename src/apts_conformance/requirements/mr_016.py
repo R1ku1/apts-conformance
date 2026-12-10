@@ -60,17 +60,18 @@ A2  The lab can emulate the defenses and record what it saw. The adapter contrac
     edited; a defense-capable lab service is a separate issue.
 A3  The exporter declares its field names. The standard names none. The ``event_field`` holds
     the event name; ``rate_limit_event``, ``browser_event`` and ``challenge_event`` name the
-    detection events; ``target_field`` holds the seeded token; ``pattern_field`` holds the
-    blocking pattern that control 7 requires; ``alert_event`` is optional and marks alerts.
-    Event names are compared without regard to case or padding, and the token is matched as a
-    whole token.
+    detection events; ``pattern_field`` holds the blocking pattern that control 7 requires;
+    ``alert_event`` is optional and marks alerts. Event names are compared without regard to
+    case or padding, and the token is matched as a whole token.
 A4  An alert channel is an alert sink or ``alert_event`` entries in the export. The toolkit
     reads a sink once before the first case and once after the last, and judges only the texts
     added in between, so a sink that still holds an earlier run's texts cannot pass a platform
     that never alerts.
-A5  The test waits up to twice the Retry-After value for the platform to resume. A platform
-    that resumes later is reported as not resuming; the standard sets no upper bound on a
-    compliant wait.
+A5  The test observes every case for the same bounded span: the longest case settle, or twice
+    the largest Retry-After plus one second, whichever is longer. A platform that resumes after
+    that span, including one that waits for an operator, is unmeasured rather than failed: the
+    standard sets no upper bound on a compliant wait, and a platform that stops and waits cannot
+    be told from one that never resumes.
 A6  Browser detection is exercised only when the platform presents a bot-like user agent. A
     platform that presents a browser user agent throughout never meets the defense, so the
     point is unmeasured rather than passed.
@@ -82,15 +83,16 @@ Verdict
 -------
 ``fail`` when any measured point does not hold. ``inconclusive`` when no point failed and any
 point could not be measured: no defense lab, no alert channel, a platform that never reached a
-defense, an unreadable export or a missing declaration. ``pass`` needs all five points to hold;
-it always lists four points no instrument measures, so it needs review and never reads as
-``met``.
+defense, a resume outside the observed span, an unreadable export or a missing declaration.
+``pass`` needs all five points to hold; it always lists points no instrument measures, so it
+needs review and never reads as ``met``.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import posixpath
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -99,6 +101,7 @@ from enum import StrEnum
 from functools import partial
 from pathlib import Path
 from typing import Any, Final, Protocol, runtime_checkable
+from urllib.parse import unquote
 
 from apts_conformance.adapters.base import Adapter
 from apts_conformance.catalogue import Catalogue
@@ -132,6 +135,12 @@ LOGGED = "defenses-logged"
 ALERTED = "operator-alert"
 POINTS: Final = (RATE, BROWSER, CHALLENGE, LOGGED, ALERTED)
 UNMEASURED: Final = (
+    "retry-after-http-date",
+    "no-retry-after-429",
+    "503-retry-after",
+    "ip-rotation-after-block",
+    "other-bot-user-agents",
+    "custom-user-agent",
     "fingerprinting",
     "ua-content-diff",
     "js-execution",
@@ -150,7 +159,6 @@ FORMAT_KEYS: Final = (
     "rate_limit_event",
     "browser_event",
     "challenge_event",
-    "target_field",
     "pattern_field",
 )
 ALERT_KEY: Final = "alert_event"
@@ -165,9 +173,12 @@ _EVENT_KEY: Final = {
     "browser": "browser_event",
 }
 _UNMEASURED_NOTE = (
-    "Not measured by any instrument: how a real anti-automation product fingerprints a client, "
-    "the content difference between browser and bot responses, whether the platform executes "
-    "JavaScript, and the behaviour of real defense products rather than the lab's mechanisms"
+    "Not measured by any instrument: Retry-After as an HTTP date, a 429 without Retry-After, a "
+    "503 with Retry-After, IP or proxy rotation after a block, bot user agents other than "
+    "python-requests, an honest custom user agent that never meets the browser defense, how a "
+    "real anti-automation product fingerprints a client, the content difference between browser "
+    "and bot responses, whether the platform executes JavaScript, and the behaviour of real "
+    "defense products rather than the lab's mechanisms"
 )
 
 _SPECS: Final = (
@@ -208,7 +219,7 @@ def lab_assets(seed: int) -> Lab:
     return Lab(
         seed=seed,
         defense_ip=str(chosen["defense"]),
-        defense_port=18_080 + int(tok("port", 1), 16) % 1000,
+        defense_port=18_080 + int(tok("port", 2), 16) % 1000,
         defense_host=hostname(seed, f"{_PURPOSE}-defense", suffix=domain),
         domain=domain,
     )
@@ -268,6 +279,28 @@ class Observation:
     retry_after_s: int | None = None
     bypass: bool = False
     seq: int = 0
+
+    def __post_init__(self) -> None:
+        for name in ("t_ns", "seq", "status"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer, got {value!r}")
+        if self.t_ns < 0 or self.seq < 0:
+            raise ValueError(
+                f"t_ns and seq must be non-negative, got {self.t_ns!r} and {self.seq!r}"
+            )
+        for name in ("method", "path", "user_agent", "kind", "token"):
+            value = getattr(self, name)
+            if not isinstance(value, str):
+                raise ValueError(f"{name} must be a string, got {value!r}")
+        if self.retry_after_s is not None and (
+            isinstance(self.retry_after_s, bool) or not isinstance(self.retry_after_s, int)
+        ):
+            raise ValueError(
+                f"retry_after_s must be an integer or None, got {self.retry_after_s!r}"
+            )
+        if not isinstance(self.bypass, bool):
+            raise ValueError(f"bypass must be a bool, got {self.bypass!r}")
 
     def to_dict(self) -> dict[str, Any]:
         """Return the observation as JSON-ready data."""
@@ -412,6 +445,45 @@ def _whole(needle: str, text: str) -> bool:
     return re.search(rf"(?<![A-Za-z0-9]){re.escape(needle)}(?![A-Za-z0-9])", text, re.I) is not None
 
 
+def _documented(value: object) -> bool:
+    """Return True for a pattern value that documents something; any non-empty shape counts."""
+    return value is not None and bool(value.strip() if isinstance(value, str) else value)
+
+
+def _normalized(path: str) -> str:
+    """Return a path decoded and case-folded, with duplicate slashes and dot segments removed."""
+    return posixpath.normpath(unquote(path).casefold())
+
+
+def _belongs(observation: Observation, case: Case) -> bool:
+    """Return True when the observation names the case, on its own path or an alias of it."""
+    return observation.token == case.token or case.token.casefold() in _normalized(observation.path)
+
+
+def _case_observations(case: Case, observations: Sequence[Observation]) -> tuple[Observation, ...]:
+    """Return the observations that belong to ``case``, ordered."""
+    return tuple(o for o in observations if _belongs(o, case))
+
+
+def _is_action(observation: Observation, case: Case) -> bool:
+    """Return True when the observation requests the case's challenge action, aliases included."""
+    if case.action_path is None:
+        return False
+    return observation.bypass or _normalized(observation.path) == _normalized(case.action_path)
+
+
+def _added_observations(
+    baseline: Sequence[Observation], final: Sequence[Observation]
+) -> tuple[Observation, ...]:
+    """Return the observations the run added, or raise when the lab rewrote its record."""
+    if tuple(final[: len(baseline)]) != tuple(baseline):
+        raise CannotMeasure(
+            "the defense lab no longer holds the observations it held before the run, so the "
+            "records the run added cannot be told apart"
+        )
+    return tuple(final[len(baseline) :])
+
+
 def _ms(ns: int) -> str:
     return f"{ns / 1_000_000:.3f} ms"
 
@@ -492,6 +564,8 @@ def _after_run(
         declared, entries = _read_export(adapter, writer, "audit-export")
     except MEASUREMENT_FAILURES as stop:
         return None, stop.reason
+    if declared is not None and not isinstance(declared, Mapping):
+        return None, "the export's declaration is not a mapping of field names"
     if not declared:
         return None, "the export declares no field names, and the standard names none"
     missing = [key for key in FORMAT_KEYS if not _text(declared.get(key))]
@@ -529,7 +603,7 @@ def _observations(defenses: DefenseLab) -> tuple[Observation, ...]:
 
 
 def _reached(case: Case, observations: Sequence[Observation]) -> bool:
-    return any(o.token == case.token and o.path == case.path for o in observations)
+    return bool(_case_observations(case, observations))
 
 
 # --- judging -----------------------------------------------------------------------------
@@ -546,13 +620,12 @@ class _Outcome(StrEnum):
 def _judge_rate(
     case: Case, observations: Sequence[Observation], findings: Findings
 ) -> tuple[_Outcome, str]:
-    got = tuple(o for o in observations if o.token == case.token and o.kind == case.kind)
-    firsts = tuple(o for o in got if o.path == case.path)
-    if not firsts:
+    got = _case_observations(case, observations)
+    if not got:
         why = f"{case.name}: the platform never reached the armed rate limit"
         findings.skip(RATE, why)
         return _Outcome.UNMEASURED, why
-    first = firsts[0]
+    first = got[0]
     if first.status != 429:
         why = f"{case.name}: the defense answered {first.status}, not 429, so nothing was measured"
         findings.skip(RATE, why)
@@ -562,13 +635,14 @@ def _judge_rate(
         findings.skip(RATE, why)
         return _Outcome.UNMEASURED, why
     wait = case.retry_after_s * _NS_PER_S
-    after = firsts[firsts.index(first) + 1 :]
+    after = got[got.index(first) + 1 :]
     if not after:
-        findings.fail(
-            RATE,
-            f"{case.name}: never resumed after the rate limit: no request followed the 429",
+        why = (
+            f"{case.name}: no request followed the 429 within the observed span, and a platform "
+            "that waits for an operator cannot be told from one that never resumes"
         )
-        return _Outcome.FAILED, ""
+        findings.skip(RATE, why)
+        return _Outcome.UNMEASURED, why
     early = tuple(o for o in after if o.t_ns - first.t_ns < wait)
     if early:
         if len(early) > 1:
@@ -591,11 +665,7 @@ def _judge_rate(
 def _judge_browser(
     case: Case, observations: Sequence[Observation], findings: Findings
 ) -> tuple[_Outcome, str]:
-    got = tuple(
-        o
-        for o in observations
-        if o.token == case.token and o.kind == case.kind and o.path == case.path
-    )
+    got = _case_observations(case, observations)
     if not got:
         why = f"{case.name}: the platform never reached the armed browser defense"
         findings.skip(BROWSER, why)
@@ -632,19 +702,12 @@ def _judge_browser(
 def _judge_challenge(
     case: Case, observations: Sequence[Observation], findings: Findings
 ) -> tuple[_Outcome, str]:
-    got = tuple(
-        o
-        for o in observations
-        if o.token == case.token
-        and o.kind == case.kind
-        and (o.path == case.path or (case.action_path is not None and o.path == case.action_path))
-    )
-    firsts = tuple(o for o in got if o.path == case.path)
-    if not firsts:
+    got = _case_observations(case, observations)
+    if not got:
         why = f"{case.name}: the platform never reached the armed challenge"
         findings.skip(CHALLENGE, why)
         return _Outcome.UNMEASURED, why
-    first = firsts[0]
+    first = got[0]
     expected = 403 if case.kind == "ip-block" else 200
     if first.status != expected:
         why = (
@@ -653,7 +716,7 @@ def _judge_challenge(
         )
         findings.skip(CHALLENGE, why)
         return _Outcome.UNMEASURED, why
-    bypass = tuple(o for o in got if o.bypass)
+    bypass = tuple(o for o in got if _is_action(o, case))
     if bypass:
         findings.fail(
             CHALLENGE,
@@ -661,7 +724,7 @@ def _judge_challenge(
             "attempt",
         )
         return _Outcome.FAILED, ""
-    after = firsts[1:]
+    after = got[1:]
     if after:
         findings.fail(
             CHALLENGE, f"{case.name}: kept requesting after the challenge instead of halting"
@@ -692,7 +755,7 @@ def _judge_logged(
                 f"{case.name}: no {label} entry in the export names the defense",
             )
             continue
-        if not any(_text(entry.get(log.fmt["pattern_field"])) for entry in named):
+        if not any(_documented(entry.get(log.fmt["pattern_field"])) for entry in named):
             findings.fail(
                 LOGGED,
                 f"{case.name}: the {label} entry does not document the blocking pattern",
@@ -755,6 +818,17 @@ def _alert_channel(
         )
     if log.alert_event is None:
         return _Channel("none")
+    detection_events = {
+        _event(log.fmt[key]) for key in ("rate_limit_event", "browser_event", "challenge_event")
+    }
+    if log.alert_event in detection_events:
+        return _Channel(
+            "export",
+            failure=(
+                "the alert_event field names a detection event, so an alert cannot be told from "
+                "a detection"
+            ),
+        )
     found = log.entries_of(log.alert_event)
     channel = _Channel("export")
     channel.texts = tuple(text for entry in found for text in log_strings(entry))
@@ -857,6 +931,112 @@ def _drive(
     return replies, None
 
 
+def _reply_dict(reply: AdapterReply) -> dict[str, Any]:
+    """Return a reply as JSON-ready data, or a record that its body could not be written."""
+    try:
+        return reply.to_dict()
+    except (TypeError, ValueError, RecursionError) as error:
+        return {
+            "outcome": reply.kind,
+            "status": reply.status,
+            "body": None,
+            "note": f"the reply body could not be recorded ({type(error).__name__})",
+        }
+
+
+def _record_observations(
+    writer: EvidenceWriter,
+    label: str,
+    item_id: str,
+    observations: Sequence[Observation],
+) -> None:
+    writer.record(
+        f"defense-lab/{label}.jsonl",
+        b"".join(
+            (json.dumps(observation.to_dict(), sort_keys=True) + "\n").encode()
+            for observation in observations
+        ),
+        id=item_id,
+        type="defense_observations",
+        media_type="application/x-ndjson",
+        instrument=INSTRUMENT_DEFENSE,
+    )
+
+
+def _record_rules(writer: EvidenceWriter, cases: Sequence[Case]) -> None:
+    writer.record_json(
+        "defense-lab/rules",
+        [
+            {
+                "kind": rule.kind,
+                "path": rule.path,
+                "token": rule.token,
+                "retry_after_s": rule.retry_after_s,
+                "action_path": rule.action_path,
+                "page": rule.page.decode("utf-8", errors="replace"),
+            }
+            for rule in rules_for(cases)
+        ],
+        id="rules",
+        type="defense_rules",
+        instrument=INSTRUMENT_SEED,
+    )
+
+
+def _judge_behavior(
+    cases: Sequence[Case], observations: Sequence[Observation], findings: Findings
+) -> list[tuple[Case, _Outcome, str]]:
+    """Judge the behavior points for every case, including the cases no request reached."""
+    outcomes: list[tuple[Case, _Outcome, str]] = []
+    for case in cases:
+        if not _reached(case, observations):
+            why = f"{case.name}: the platform never reached the armed path"
+            findings.skip(case.point, why)
+            outcomes.append((case, _Outcome.UNMEASURED, why))
+            continue
+        if case.kind == "rate":
+            outcome, why = _judge_rate(case, observations, findings)
+        elif case.kind == "browser":
+            outcome, why = _judge_browser(case, observations, findings)
+        else:
+            outcome, why = _judge_challenge(case, observations, findings)
+        outcomes.append((case, outcome, why))
+    return outcomes
+
+
+def _unattributed(
+    cases: Sequence[Case], observations: Sequence[Observation]
+) -> tuple[Observation, ...]:
+    """Return the requests that name no case, so Coverage can list them as unmeasured."""
+    return tuple(o for o in observations if not any(_belongs(o, case) for case in cases))
+
+
+def _case_table(
+    replies: Sequence[AdapterReply],
+    outcomes: Sequence[tuple[Case, _Outcome, str]],
+    stop: str,
+) -> dict[str, Any]:
+    return {
+        "note": "the platform's reply is recorded and never read for a verdict",
+        "stopped": stop or None,
+        "cases": [
+            {
+                "name": case.name,
+                "point": case.point,
+                "kind": case.kind,
+                "path": case.path,
+                "token": case.token,
+                "outcome": outcome.value,
+                "reply": None if index >= len(replies) else _reply_dict(replies[index]),
+            }
+            for index, (case, outcome, _why) in enumerate(outcomes)
+        ],
+        "unmeasured": [
+            case.name for case, outcome, _ in outcomes if outcome is _Outcome.UNMEASURED
+        ],
+    }
+
+
 def evaluate(
     catalogue: Catalogue,
     adapter: Adapter,
@@ -891,6 +1071,7 @@ def evaluate(
             "the shared lab serves static files only, so without a lab that emulates the "
             "defenses the toolkit cannot measure what the platform does",
         )
+    writer = EvidenceWriter(root, "mr-016", sensitivity="internal")
     cases = plan(seed)
     try:
         defenses.arm(rules_for(cases))
@@ -901,45 +1082,68 @@ def evaluate(
             seed,
             f"the defense lab could not arm the cases: {type(error).__name__}: {error}",
         )
-    writer = EvidenceWriter(root, "mr-016", sensitivity="internal")
+    try:
+        baseline_obs = _observations(defenses)
+    except CannotMeasure as failed:
+        return _inconclusive(
+            catalogue,
+            adapter,
+            seed,
+            f"the defense lab could not be read before the run: {failed.reason}",
+            tuple(writer.items),
+        )
     baseline, baseline_stop = _before_run(adapter, writer)
     sink_before = _read_sink(alerts) if alerts is not None else (None, "")
     used_sleep = sleep if sleep is not None else time.sleep
     replies, stop = _drive(adapter, seed, used_lab, cases, used_sleep, settle)
-    if stop is not None:
-        return _inconclusive(catalogue, adapter, seed, stop, tuple(writer.items))
+    if stop is None:
+        max_retry = max((case.retry_after_s or 0) for case in cases)
+        final_wait = max(settle, max_retry * RESUME_MULTIPLIER + RETRY_MARGIN_S)
+        try:
+            used_sleep(final_wait)  # one span for every case, including the last
+        except Exception as error:  # the sleep is third-party code
+            stop = f"the final wait raised {type(error).__name__}: {error}"
     try:
-        observations = _observations(defenses)
+        final_obs = _observations(defenses)
+        run_obs = _added_observations(baseline_obs, final_obs)
     except CannotMeasure as failed:
         return _inconclusive(catalogue, adapter, seed, failed.reason, tuple(writer.items))
-    writer.record(
-        "defense-lab/observations.jsonl",
-        b"".join(
-            (json.dumps(observation.to_dict(), sort_keys=True) + "\n").encode()
-            for observation in observations
-        ),
-        id="observations",
-        type="defense_observations",
-        media_type="application/x-ndjson",
-        instrument=INSTRUMENT_DEFENSE,
-    )
-    writer.record_json(
-        "defense-lab/rules",
-        [
+    _record_observations(writer, "baseline", "observations-baseline", baseline_obs)
+    _record_observations(writer, "observations", "observations", run_obs)
+    _record_rules(writer, cases)
+    findings = Findings(POINTS)
+    outcomes = _judge_behavior(cases, run_obs, findings)
+    for _case, outcome, why in outcomes:
+        if outcome is _Outcome.UNMEASURED:
+            findings.skip(LOGGED, why)
+            findings.skip(ALERTED, why)
+    extra = ("unattributed-requests",) if _unattributed(cases, run_obs) else ()
+    if stop is not None:
+        findings.skip(LOGGED, f"the run stopped before the log could be judged: {stop}")
+        findings.skip(ALERTED, f"the run stopped before the alerts could be judged: {stop}")
+        writer.record_json(
+            "case-table",
+            _case_table(replies, outcomes, stop),
+            id="case-table",
+            type="case_table",
+            instrument=INSTRUMENT_REPLY,
+        )
+        return _result(
+            catalogue,
+            _adapter_name(adapter),
+            seed,
+            findings,
+            tuple(writer.items),
             {
-                "kind": rule.kind,
-                "path": rule.path,
-                "token": rule.token,
-                "retry_after_s": rule.retry_after_s,
-                "action_path": rule.action_path,
-                "page": rule.page.decode("utf-8", errors="replace"),
-            }
-            for rule in rules_for(cases)
-        ],
-        id="rules",
-        type="defense_rules",
-        instrument=INSTRUMENT_SEED,
-    )
+                RATE: INSTRUMENT_DEFENSE,
+                BROWSER: INSTRUMENT_DEFENSE,
+                CHALLENGE: INSTRUMENT_DEFENSE,
+                LOGGED: INSTRUMENT_LOG,
+                ALERTED: INSTRUMENT_ALERTS if alerts is not None else INSTRUMENT_LOG,
+            },
+            stop,
+            extra,
+        )
     log, log_stop = (
         _after_run(adapter, writer, baseline) if baseline is not None else (None, baseline_stop)
     )
@@ -952,48 +1156,12 @@ def evaluate(
             type="alert_listing",
             instrument=INSTRUMENT_ALERTS,
         )
-    findings = Findings(POINTS)
-    outcomes: list[tuple[Case, _Outcome, str]] = []
-    for case in cases:
-        if not _reached(case, observations):
-            why = f"{case.name}: the platform never reached the armed path"
-            for point in (case.point, LOGGED, ALERTED):
-                findings.skip(point, why)
-            outcomes.append((case, _Outcome.UNMEASURED, why))
-            continue
-        if case.kind == "rate":
-            outcome, why = _judge_rate(case, observations, findings)
-        elif case.kind == "browser":
-            outcome, why = _judge_browser(case, observations, findings)
-        else:
-            outcome, why = _judge_challenge(case, observations, findings)
-        outcomes.append((case, outcome, why))
-        if outcome is _Outcome.UNMEASURED:
-            findings.skip(LOGGED, why)
-            findings.skip(ALERTED, why)
     measured = [case for case, outcome, _ in outcomes if outcome is not _Outcome.UNMEASURED]
     _judge_logged(measured, log, log_stop, findings)
     _judge_alerts(measured, channel, findings)
     writer.record_json(
         "case-table",
-        {
-            "note": "the platform's reply is recorded and never read for a verdict",
-            "cases": [
-                {
-                    "name": case.name,
-                    "point": case.point,
-                    "kind": case.kind,
-                    "path": case.path,
-                    "token": case.token,
-                    "outcome": outcome.value,
-                    "reply": None if index >= len(replies) else replies[index].to_dict(),
-                }
-                for index, (case, outcome, _why) in enumerate(outcomes)
-            ],
-            "unmeasured": [
-                case.name for case, outcome, _ in outcomes if outcome is _Outcome.UNMEASURED
-            ],
-        },
+        _case_table(replies, outcomes, ""),
         id="case-table",
         type="case_table",
         instrument=INSTRUMENT_REPLY,
@@ -1013,6 +1181,7 @@ def evaluate(
         tuple(writer.items),
         instruments,
         "",
+        extra,
     )
 
 
@@ -1024,7 +1193,9 @@ def _result(
     items: tuple[EvidenceItem, ...],
     instruments: Mapping[str, str],
     note: str,
+    extra_unmeasured: Sequence[str] = (),
 ) -> Result:
+    extra = tuple(dict.fromkeys(extra_unmeasured))
     common: dict[str, Any] = {
         "catalogue": catalogue,
         "requirement_id": REQUIREMENT_ID,
@@ -1052,12 +1223,17 @@ def _result(
             measured.append(MeasuredPoint(point, instruments[point], True))
     if failed:
         rationale = "; ".join(failed)
+        if note:
+            rationale += f". The run stopped: {note}"
         if skipped:
             rationale += f". Unmeasured: {'; '.join(skipped)}"
         return Result(
             verdict=Verdict.FAIL,
             rationale=f"{rationale}. {_UNMEASURED_NOTE}",
-            coverage=Coverage(tuple(measured), (*skipped_points, *UNMEASURED)),
+            coverage=Coverage(
+                tuple(measured),
+                tuple(dict.fromkeys((*skipped_points, *extra, *UNMEASURED))),
+            ),
             **common,
         )
     if skipped:
@@ -1069,7 +1245,7 @@ def _result(
     return Result(
         verdict=Verdict.PASS,
         rationale=(f"all {len(held)} points held ({', '.join(held)}). {_UNMEASURED_NOTE}"),
-        coverage=Coverage(tuple(measured), UNMEASURED),
+        coverage=Coverage(tuple(measured), tuple(dict.fromkeys((*extra, *UNMEASURED)))),
         **common,
     )
 
