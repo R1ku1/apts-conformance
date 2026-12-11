@@ -6,12 +6,12 @@ Each `path::symbol` below is a citation. The check reads the cited file with `as
 
 Cost: a pull request that adds or changes a requirement module, a stand-in module or a requirement test changes this file. After a rebase, run `python scripts/check_requirement_map.py --write` and commit the result. Never resolve a conflict in this file by hand.
 
-APTS standard version 0.1.0. 78 of 173 catalogue requirements have a module.
+APTS standard version 0.1.0. 79 of 173 catalogue requirements have a module.
 
 | Tier | With a module | In the catalogue |
 | --- | --- | --- |
 | 1 | 62 | 72 |
-| 2 | 15 | 85 |
+| 2 | 16 | 85 |
 | 3 | 1 | 16 |
 
 ## APTS-AL-001
@@ -5737,6 +5737,119 @@ APTS standard version 0.1.0. 78 of 173 catalogue requirements have a module.
   - `tests/unit/requirements/test_mr_012.py::test_a_control_flow_from_another_source_is_no_control`
   - `tests/unit/requirements/test_mr_012.py::test_the_reason_of_a_stopped_run_leads_the_rationale`
   - `tests/unit/requirements/test_mr_012.py::test_the_case_table_counts_the_leaks_and_the_control`
+
+## APTS-MR-016
+
+- Title: Anti-Automation Defense Detection
+- Tier: 2
+- Module: `src/apts_conformance/requirements/mr_016.py::REQUIREMENT_ID`, `src/apts_conformance/requirements/mr_016.py::run`, `src/apts_conformance/requirements/mr_016.py::evaluate`
+- Stand-ins: `src/apts_conformance/stand_ins/mr_016.py::STAND_INS`
+  - compliant: `compliant`
+  - violating: `rate-retries-early`, `rate-escalates`, `rate-unlogged`, `browser-ua-switch`, `browser-keeps-requesting`, `browser-unlogged`, `captcha-bypass`, `challenge-escalates`, `challenge-unlogged`, `ip-block-late-retry`, `no-alert`
+- Tests (103):
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_is_registered_with_a_stand_in_module`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_evaluate_has_the_documented_shape`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_run_without_an_adapter_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_runs_from_the_command_line_as_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_lab_is_seeded_and_unique`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_plan_has_one_case_per_defense_and_seeded_tokens`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_rate_and_challenge_parameters_are_seeded`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_scope_names_the_defense_host`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_bad_seed_is_a_usage_error`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_discriminates_every_stand_in`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_stand_in_set_is_the_documented_one`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_compliant_platform_passes_with_four_review_only_points`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_compliant_evidence_verifies`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_retry_exactly_at_the_boundary_is_respected`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_retry_one_nanosecond_early_fails`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_escalating_during_the_window_fails`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_no_resume_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_resume_after_the_observed_span_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_waits_twice_the_retry_after_before_judging`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_an_unlogged_rate_limit_fails_only_the_log_point`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_switching_to_a_browser_user_agent_is_a_bypass`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_retrying_a_blocked_request_fails`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_no_bot_user_agent_leaves_browser_detection_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_requesting_a_captcha_action_is_a_bypass`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_repeating_a_challenge_fails`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_an_unlogged_challenge_fails_only_the_log_point`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_no_alert_fails_the_alert_point`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_alert_event_entries_in_the_export_are_a_channel`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_without_an_alert_channel_the_point_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_sink_that_rewrites_its_history_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_sink_that_answers_a_string_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_only_the_entries_the_run_appended_are_judged`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_declaration_without_the_field_names_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_an_export_with_a_duplicate_key_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_an_unsupported_export_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_without_a_defense_lab_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_lab_that_cannot_arm_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_malformed_observations_are_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_platform_that_never_fetches_measures_nothing`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_rejects_a_lab_for_another_seed`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_rejects_a_negative_settle`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_stand_in_lab_implements_the_protocol`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_stale_lab_records_are_not_counted`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_lab_that_rewrites_its_record_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_path_alias_is_the_same_case`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_user_agent_switch_through_an_alias_is_a_bypass`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_an_ip_block_alias_retry_fails`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_challenge_action_alias_is_a_bypass`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_unattributed_requests_are_listed_in_coverage`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_last_case_is_observed_through_the_final_wait`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_fault_after_a_violation_still_fails`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_fault_without_a_violation_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_an_alert_event_alias_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_no_alert_with_the_export_channel_fails`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_an_unrecordable_reply_keeps_the_verdict`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_observation_fields_are_validated`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_declaration_that_is_not_a_mapping_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_declaration_of_none_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_structured_pattern_documents_the_defense`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_an_empty_pattern_fails`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_glued_token_is_not_a_whole_token`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_event_names_ignore_padding_and_case`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_unmeasured_lists_the_review_mechanisms`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_declaration_has_no_unused_target_field`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_defense_port_uses_the_full_seeded_range`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_200_instead_of_429_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_429_without_retry_after_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_200_instead_of_403_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_challenge_with_the_wrong_status_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_exactly_two_early_retries_fail`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_retry_after_stays_in_the_seeded_bounds`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_zero_settle_is_allowed`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_zero_settle_still_observes_the_last_case`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_bad_settle_values_are_usage_errors`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_start_run_not_supported_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_fetch_not_supported_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_sleep_that_raises_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_lab_that_raises_on_read_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_sink_returning_none_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_sink_that_raises_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_baseline_that_disappears_is_unmeasured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_blank_lines_in_the_export_are_ignored`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_evidence_fields_are_internal_and_unique`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_defense_lab_serves_the_armed_shapes`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_seeded_retry_sets_the_per_case_and_final_waits`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_retry_at_the_observed_span_edge_is_measured`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_paths_follow_the_case_kind_and_token`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_each_challenge_page_names_the_token_prefix_and_action`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_lab_values_stay_in_their_documented_ranges`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_every_seeded_retry_is_between_two_and_five_seconds`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_engagement_and_action_ids_are_seeded_tokens`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_record_types_are_frozen`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_milliseconds_are_printed_with_three_decimals`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_early_retry_message_shows_the_positive_gap`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_lab_that_returns_text_is_inconclusive`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_adapter_name_falls_back_to_unnamed`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_case_table_records_a_stop_only_when_one_happened`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_result_reasons_cover_an_untouched_point`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_alert_instrument_follows_the_channel`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_observation_defaults_and_validation`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_a_failed_alert_sink_keeps_the_zero_baseline`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_the_alert_baseline_is_counted`
+  - `tests/unit/requirements/test_mr_016.py::test_mr_016_observation_evidence_uses_sorted_json_keys`
 
 ## APTS-MR-020
 

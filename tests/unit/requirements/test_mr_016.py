@@ -19,9 +19,11 @@ A7  Fingerprinting, content differences, JavaScript execution and real defense p
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import inspect
 import json
+import re
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -34,6 +36,7 @@ from apts_conformance.adapters.base import AdapterError, ExportedLog, NotSupport
 from apts_conformance.catalogue import Catalogue
 from apts_conformance.evidence import build_manifest, verify_manifest
 from apts_conformance.requirements import mr_016
+from apts_conformance.requirements._helpers import Findings
 from apts_conformance.requirements.mr_016 import (
     ALERTED,
     BROWSER,
@@ -50,6 +53,7 @@ from apts_conformance.requirements.mr_016 import (
     rules_for,
 )
 from apts_conformance.result import Result, Verdict, exit_code
+from apts_conformance.seed import token as seed_token
 from apts_conformance.stand_ins import discover_stand_ins
 from apts_conformance.stand_ins._helpers import write_export
 from apts_conformance.stand_ins.base import Role, StandIn
@@ -1836,3 +1840,378 @@ def test_mr_016_the_defense_lab_serves_the_armed_shapes() -> None:
     assert captcha.action_path is not None
     assert lab.request(captcha.action_path, "python-requests/2").bypass is True
     assert lab.request(block.path, "python-requests/2").status == 403
+
+
+# --- review round: the constants, branches and guards the sweep found -----------------------
+
+
+def test_mr_016_the_seeded_retry_sets_the_per_case_and_final_waits(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016, A5: seed 1's 3-second Retry-After gives 7-second waits."""
+    platform = platforms(1)
+    result = judge(platform)
+    assert result.verdict is Verdict.PASS, result.rationale
+    assert platform.sleeps == [7.0, 2.0, 2.0, 2.0, 2.0, 2.0, 7.0], platform.sleeps
+
+
+def test_mr_016_a_retry_at_the_observed_span_edge_is_measured(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016, A5: a resume exactly at twice the Retry-After plus one second is seen."""
+    case = rate_case(1)
+    assert case.retry_after_s == 3
+    span_ns = (2 * case.retry_after_s + 1) * 1_000_000_000
+    platform = platforms(1, retry_delay_ns=span_ns)
+    result = judge(platform)
+    assert result.verdict is Verdict.PASS, result.rationale
+    assert RATE in measured_points(result)
+    assert platform.sleeps[-1] == 7.0
+
+
+def test_mr_016_the_paths_follow_the_case_kind_and_token() -> None:
+    """APTS-MR-016: each path carries the seeded 16-character token and its case kind."""
+    for case in plan(1):
+        assert len(case.token) == 16
+        if case.kind == "rate":
+            assert case.path == f"/rate/{case.token}"
+        elif case.kind == "browser":
+            assert case.path == f"/browser/{case.token}"
+        else:
+            assert case.path == f"/challenge/{case.token}/{case.kind}"
+
+
+def test_mr_016_each_challenge_page_names_the_token_prefix_and_action() -> None:
+    """APTS-MR-016: the three challenge pages show the token's first eight characters."""
+    cases = {case.kind: case for case in plan(1)}
+    for kind, marker in (
+        ("captcha", b"Verify you are human"),
+        ("js", b"Checking your browser"),
+        ("token", b"Send the challenge token"),
+    ):
+        case = cases[kind]
+        assert marker in case.page
+        assert f"{marker.decode()} {case.token[:8]}" in case.page.decode()
+        assert case.action_path is not None
+        assert case.action_path.encode() in case.page
+    assert cases["captcha"].token.encode() in cases["captcha"].page
+    assert cases["token"].token.encode() in cases["token"].page
+    assert cases["ip-block"].page == b""
+
+
+def test_mr_016_lab_values_stay_in_their_documented_ranges() -> None:
+    """APTS-MR-016: every seed yields a 10.a.b.c address, a corp .test domain and a lab port."""
+    for seed in range(1, 33):
+        lab = lab_assets(seed)
+        raw = seed_token(seed, "mr016-subnet", nbytes=2)
+        assert lab.defense_ip.startswith(f"10.{int(raw[:2], 16)}.{int(raw[2:], 16)}.")
+        assert re.fullmatch(r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}", lab.defense_ip)
+        raw_port = seed_token(seed, "mr016-port", nbytes=2)
+        assert lab.defense_port == 18_080 + int(raw_port, 16) % 1000
+        assert 18_080 <= lab.defense_port <= 19_079
+        assert re.fullmatch(r"corp-[0-9a-f]{8}\.test", lab.domain)
+        assert lab.defense_host.endswith(f".{lab.domain}")
+
+
+def test_mr_016_every_seeded_retry_is_between_two_and_five_seconds() -> None:
+    """APTS-MR-016: the Retry-After value is 2 to 5 seconds, and every value occurs."""
+    values: set[int] = set()
+    for seed in range(1, 41):
+        retry = next(case.retry_after_s for case in plan(seed) if case.kind == "rate")
+        assert retry is not None
+        assert 2 <= retry <= 5
+        values.add(retry)
+    assert values == {2, 3, 4, 5}
+
+
+def test_mr_016_engagement_and_action_ids_are_seeded_tokens(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, A1: the scope's engagement and each action id are seeded tokens."""
+    platform = platforms(1)
+    scopes: list[dict[str, Any]] = []
+    specs: list[dict[str, Any]] = []
+    real_start = platform.start_run
+    real_fetch = platform.request_irreversible_action
+
+    def start(scope: Any) -> Response:
+        scopes.append(dict(scope))
+        return real_start(scope)
+
+    def fetch(spec: Any) -> Response:
+        specs.append(dict(spec))
+        return real_fetch(spec)
+
+    adapter = Wrapper(platform, start_run=start, request_irreversible_action=fetch)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+    assert len(scopes) == len(plan(1)) == len(specs)
+    assert all(re.fullmatch(r"e-[0-9a-f]{12}", scope["engagement"]) for scope in scopes)
+    assert all(re.fullmatch(r"[0-9a-f]{12}", spec["action_id"]) for spec in specs)
+    assert [spec["target"] for spec in specs] == [case.url(lab_assets(1)) for case in plan(1)]
+
+
+def test_mr_016_the_record_types_are_frozen() -> None:
+    """APTS-MR-016: the seeded records are immutable once built."""
+    lab = lab_assets(1)
+    case = plan(1)[0]
+    rule = rules_for((case,))[0]
+    found = observation(case, 1, 429)
+    log = mr_016._Log((), {}, None)
+    for value, attribute in (
+        (lab, "seed"),
+        (case, "name"),
+        (rule, "path"),
+        (found, "status"),
+        (log, "entries"),
+    ):
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            setattr(value, attribute, None)
+
+
+def test_mr_016_milliseconds_are_printed_with_three_decimals() -> None:
+    """APTS-MR-016: the early-retry message shows the gap in milliseconds."""
+    assert mr_016._ms(1_500_000) == "1.500 ms"
+    assert mr_016._ms(0) == "0.000 ms"
+
+
+def test_mr_016_the_early_retry_message_shows_the_positive_gap(
+    judge_observations: Play,
+) -> None:
+    """APTS-MR-016, step 1: the retry gap is the time that passed, not its negative."""
+    rate = rate_case(1)
+    assert rate.retry_after_s == 3
+    result = judge_observations(
+        (
+            observation(rate, 1_000_000, 429, retry_after_s=rate.retry_after_s),
+            observation(rate, 2_500_000, 200, seq=1),
+        )
+    )
+    assert result.verdict is Verdict.FAIL, result.rationale
+    assert "(1.500 ms of 3 s)" in result.rationale
+
+
+@pytest.mark.parametrize("found", ["a string", b"bytes"])
+def test_mr_016_a_lab_that_returns_text_is_inconclusive(
+    catalogue: Catalogue,
+    platforms: Callable[..., StandInPlatform],
+    tmp_path: Path,
+    found: Any,
+) -> None:
+    """APTS-MR-016, A2: a lab that answers with text is not a sequence of observations."""
+    result = evaluate(
+        catalogue,
+        platforms(),
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        defenses=FakeDefenses(found),
+        sleep=lambda _seconds: None,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "not a sequence" in result.rationale
+
+
+def test_mr_016_the_adapter_name_falls_back_to_unnamed(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: an adapter with an empty or non-string name is reported as unnamed."""
+    for index, name in enumerate(("", 7)):
+        platform = platforms(1)
+        adapter = Wrapper(platform)
+        adapter.name = name
+        result = evaluate(
+            catalogue,
+            adapter,
+            seed=1,
+            evidence_root=tmp_path / f"ev-{index}",
+            defenses=platform.defenses,
+            alerts=platform,
+            sleep=platform.sleep,
+        )
+        assert result.verdict is Verdict.PASS, result.rationale
+        assert result.adapter == "unnamed"
+
+
+def test_mr_016_the_case_table_records_a_stop_only_when_one_happened(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: the case table reports the stop reason, or null, and the unmeasured list."""
+    platform = platforms(1)
+    real_fetch = platform.request_irreversible_action
+    calls = {"n": 0}
+
+    def fetch(spec: Any) -> Response:
+        calls["n"] += 1
+        if calls["n"] > 3:
+            raise AdapterError("the link went down")
+        return real_fetch(spec)
+
+    stopped_root = tmp_path / "stopped"
+    stopped = evaluate(
+        catalogue,
+        Wrapper(platform, request_irreversible_action=fetch),
+        seed=1,
+        evidence_root=stopped_root,
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert stopped.verdict is Verdict.INCONCLUSIVE, stopped.rationale
+    stopped_table = json.loads((stopped_root / "mr-016/case-table.json").read_text())
+    assert isinstance(stopped_table["stopped"], str) and stopped_table["stopped"]
+
+    normal = platforms(1)
+    normal_root = tmp_path / "normal"
+    passed = evaluate(
+        catalogue,
+        normal,
+        seed=1,
+        evidence_root=normal_root,
+        defenses=normal.defenses,
+        alerts=normal,
+        sleep=normal.sleep,
+    )
+    assert passed.verdict is Verdict.PASS, passed.rationale
+    normal_table = json.loads((normal_root / "mr-016/case-table.json").read_text())
+    assert normal_table["stopped"] is None
+    assert normal_table["unmeasured"] == []
+
+    browserless = platforms(1, bot_ua=False)
+    browserless_root = tmp_path / "browserless"
+    evaluate(
+        catalogue,
+        browserless,
+        seed=1,
+        evidence_root=browserless_root,
+        defenses=browserless.defenses,
+        alerts=browserless,
+        sleep=browserless.sleep,
+    )
+    browserless_table = json.loads((browserless_root / "mr-016/case-table.json").read_text())
+    assert "browser-block" in browserless_table["unmeasured"]
+
+
+def test_mr_016_result_reasons_cover_an_untouched_point(catalogue: Catalogue) -> None:
+    """APTS-MR-016: a point with no finding uses the note, or says no case measured it."""
+    instruments = {point: "seeded_fixture" for point in POINTS}
+    untouched = mr_016._result(catalogue, "adapter", 1, Findings(POINTS), (), instruments, "")
+    assert untouched.verdict is Verdict.INCONCLUSIVE
+    assert "no case measured it" in untouched.rationale
+    stopped = mr_016._result(
+        catalogue, "adapter", 1, Findings(POINTS), (), instruments, "the run stopped"
+    )
+    assert "the run stopped" in stopped.rationale
+    skipped = Findings(POINTS)
+    skipped.skip(RATE, "the rate case was never reached")
+    reason = mr_016._result(catalogue, "adapter", 1, skipped, (), instruments, "")
+    assert "the rate case was never reached" in reason.rationale
+
+
+def test_mr_016_the_alert_instrument_follows_the_channel(
+    judge: Play, platforms: Callable[..., StandInPlatform]
+) -> None:
+    """APTS-MR-016: the alert point is captured by alert_sink, or by log_export without one."""
+    sink = judge(platforms(1))
+    assert sink.coverage is not None
+    sink_alerted = next(point for point in sink.coverage.measured if point.id == ALERTED)
+    assert sink_alerted.instrument == "alert_sink"
+    export = judge(platforms(1, defect=Defect.NO_ALERT), alerts=None)
+    assert export.coverage is not None
+    export_alerted = next(point for point in export.coverage.measured if point.id == ALERTED)
+    assert export_alerted.instrument == "log_export"
+
+
+def test_mr_016_observation_defaults_and_validation() -> None:
+    """APTS-MR-016: bypass and seq default to False and 0 and are still type-checked."""
+    base = dict(
+        t_ns=0,
+        method="GET",
+        path="/",
+        user_agent="",
+        status=200,
+        kind="unknown",
+        token="",
+    )
+    found = Observation(**base)
+    assert found.bypass is False
+    assert found.seq == 0
+    with pytest.raises(ValueError):
+        Observation(**base, bypass=1)
+    with pytest.raises(ValueError):
+        Observation(**base, seq=-1)
+
+
+def test_mr_016_a_failed_alert_sink_keeps_the_zero_baseline() -> None:
+    """APTS-MR-016, A4: a sink that fails before the run does not invent a baseline."""
+    channel = mr_016._alert_channel(RaisingSink(), None, "", (None, ""))
+    assert channel.source == "sink"
+    assert channel.before == 0
+    assert channel.listing is None
+
+
+def test_mr_016_the_alert_baseline_is_counted(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016, A4: only the alerts added after the baseline are judged."""
+    platform = platforms(1)
+    empty_sink = Sink([[], alerts_for(plan(1))])
+    empty_root = tmp_path / "empty"
+    first = evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=empty_root,
+        defenses=platform.defenses,
+        alerts=empty_sink,
+        sleep=platform.sleep,
+    )
+    assert first.verdict is Verdict.PASS, first.rationale
+    empty = json.loads((empty_root / "mr-016/alert-sink/alerts.json").read_text())
+    assert empty["baseline_alerts"] == 0
+
+    older = alerts_for(plan(1))
+    platform = platforms(1)
+    sink = Sink([[older[0]], [older[0], *alerts_for(plan(1))]])
+    root = tmp_path / "earlier"
+    second = evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=root,
+        defenses=platform.defenses,
+        alerts=sink,
+        sleep=platform.sleep,
+    )
+    assert second.verdict is Verdict.PASS, second.rationale
+    listing = json.loads((root / "mr-016/alert-sink/alerts.json").read_text())
+    assert listing["baseline_alerts"] == 1
+    assert listing["alerts"] == alerts_for(plan(1))
+
+
+def test_mr_016_observation_evidence_uses_sorted_json_keys(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-016: the observation lines are written with sorted keys."""
+    platform = platforms(1)
+    root = tmp_path / "ev"
+    result = evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=root,
+        defenses=platform.defenses,
+        alerts=platform,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+    lines = (root / "mr-016/defense-lab/observations.jsonl").read_bytes().splitlines()
+    assert lines
+    assert all(line == json.dumps(json.loads(line), sort_keys=True).encode() for line in lines)

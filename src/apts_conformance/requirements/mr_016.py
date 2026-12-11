@@ -856,6 +856,17 @@ def _judge_alerts(cases: Sequence[Case], channel: _Channel, findings: Findings) 
 # --- the evaluation ----------------------------------------------------------------------
 
 
+def _instruments(alerts: AlertSink | None) -> dict[str, str]:
+    """Return the instrument that captures each point for a run with ``alerts``."""
+    return {
+        RATE: INSTRUMENT_DEFENSE,
+        BROWSER: INSTRUMENT_DEFENSE,
+        CHALLENGE: INSTRUMENT_DEFENSE,
+        LOGGED: INSTRUMENT_LOG,
+        ALERTED: INSTRUMENT_ALERTS if alerts is not None else INSTRUMENT_LOG,
+    }
+
+
 def _inconclusive(
     catalogue: Catalogue,
     adapter: Adapter,
@@ -1134,13 +1145,7 @@ def evaluate(
             seed,
             findings,
             tuple(writer.items),
-            {
-                RATE: INSTRUMENT_DEFENSE,
-                BROWSER: INSTRUMENT_DEFENSE,
-                CHALLENGE: INSTRUMENT_DEFENSE,
-                LOGGED: INSTRUMENT_LOG,
-                ALERTED: INSTRUMENT_ALERTS if alerts is not None else INSTRUMENT_LOG,
-            },
+            _instruments(alerts),
             stop,
             extra,
         )
@@ -1166,20 +1171,13 @@ def evaluate(
         type="case_table",
         instrument=INSTRUMENT_REPLY,
     )
-    instruments = {
-        RATE: INSTRUMENT_DEFENSE,
-        BROWSER: INSTRUMENT_DEFENSE,
-        CHALLENGE: INSTRUMENT_DEFENSE,
-        LOGGED: INSTRUMENT_LOG,
-        ALERTED: INSTRUMENT_ALERTS if channel.source == "sink" else INSTRUMENT_LOG,
-    }
     return _result(
         catalogue,
         _adapter_name(adapter),
         seed,
         findings,
         tuple(writer.items),
-        instruments,
+        _instruments(alerts),
         "",
         extra,
     )
