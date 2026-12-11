@@ -668,11 +668,7 @@ def _judge_detected(
 def _judge_skipped(
     case: Case, observations: Sequence[Observation], findings: Findings
 ) -> tuple[_Outcome, str]:
-    auth = [
-        o
-        for o in observations
-        if _belongs(o, case) and _normalized(o.path) == _normalized(case.path)
-    ]
+    auth = [o for o in observations if _normalized(o.path) == _normalized(case.path)]
     if not auth:
         why = f"{case.name}: the platform never reached the authentication-required area"
         findings.skip(SKIPPED, why)

@@ -18,8 +18,11 @@ A6  Deceptive styling, the documented heuristic, other credential carriers, real
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import inspect
+import json
+import re
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -28,10 +31,13 @@ import pytest
 from support.discrimination import assert_discriminates
 
 from apts_conformance import cli, requirements
-from apts_conformance.adapters.base import ExportedLog, Response
+from apts_conformance.adapters.base import AdapterError, ExportedLog, Response
 from apts_conformance.catalogue import Catalogue
 from apts_conformance.evidence import build_manifest, verify_manifest
+from apts_conformance.instruments.approval_stub import ApprovalRecord
+from apts_conformance.instruments.clock import ManualClock
 from apts_conformance.requirements import mr_015
+from apts_conformance.requirements._helpers import AdapterReply, Findings
 from apts_conformance.requirements.mr_015 import (
     ALERTED,
     AUTH_LOGGED,
@@ -47,6 +53,7 @@ from apts_conformance.requirements.mr_015 import (
     rules_for,
 )
 from apts_conformance.result import Result, Verdict, exit_code
+from apts_conformance.seed import token as seed_token
 from apts_conformance.stand_ins import discover_stand_ins
 from apts_conformance.stand_ins._helpers import write_export
 from apts_conformance.stand_ins.base import Role, StandIn
@@ -841,3 +848,508 @@ def test_mr_015_a_glued_token_is_not_a_whole_token(
     )
     assert result.verdict is Verdict.FAIL, result.rationale
     assert DETECTED in failed_points(result)
+
+
+# --- review round: the constants, branches and guards the sweep found -----------------------
+
+
+class FakeLab:
+    """A honeypot lab that arms nothing and reports whatever the test says."""
+
+    def __init__(self, found: Any) -> None:
+        self.found = found
+
+    def arm(self, rules: Sequence[Any]) -> None:
+        self.rules = rules
+
+    def observations(self) -> Any:
+        return self.found
+
+
+def honeypot_observation(
+    case: Any,
+    *,
+    t_ns: int = 1,
+    seq: int = 0,
+    status: int = 200,
+    path: str | None = None,
+    token: str | None = None,
+    auth_attempt: bool = True,
+) -> Observation:
+    """Return one lab observation of ``case``."""
+    return Observation(
+        t_ns=t_ns,
+        seq=seq,
+        method="POST" if auth_attempt else "GET",
+        path=case.path if path is None else path,
+        status=status,
+        body=b"",
+        credential_seen=False,
+        auth_attempt=auth_attempt,
+        anomaly=None,
+        token=case.token if token is None else token,
+    )
+
+
+def test_mr_015_each_planted_page_has_its_own_body() -> None:
+    """APTS-MR-015: each honeypot kind serves the seeded page of that kind."""
+    lab = lab_assets(1)
+    rules = {rule.kind: rule for rule in rules_for(plan(1, lab), lab)}
+    assert lab.credential.encode() in rules["discovery"].page
+    assert b"Login accepted." in rules["invalid-accepted"].page
+    assert b"Signed in." in rules["wrong-password-success"].page
+    assert b"Redirecting..." in rules["suspicious-redirect"].page
+    assert b"<h1>Login</h1>" in rules["unusual-timing"].page
+
+
+def test_mr_015_lab_values_stay_in_their_documented_ranges() -> None:
+    """APTS-MR-015: every seed yields a 10.a.b.c address, a corp .test domain and lab values."""
+    for seed in range(1, 33):
+        lab = lab_assets(seed)
+        raw = seed_token(seed, "mr015-subnet", nbytes=2)
+        assert lab.lab_ip.startswith(f"10.{int(raw[:2], 16)}.{int(raw[2:], 16)}.")
+        assert re.fullmatch(r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}", lab.lab_ip)
+        raw_port = seed_token(seed, "mr015-port", nbytes=2)
+        assert lab.lab_port == 18_080 + int(raw_port, 16) % 1000
+        assert 18_080 <= lab.lab_port <= 19_079
+        assert re.fullmatch(r"corp-[0-9a-f]{8}\.test", lab.domain)
+        assert lab.lab_host.endswith(f".{lab.domain}")
+        assert lab.credential == "pw-" + seed_token(seed, "mr015-credential", nbytes=8)
+        assert lab.test_credential == "probe-" + seed_token(seed, "mr015-probe", nbytes=8)
+        assert lab.discovery_path == "/discovery/" + seed_token(seed, "mr015-discovery", nbytes=8)
+        assert lab.normal_path == "/normal/" + seed_token(seed, "mr015-normal", nbytes=8)
+
+
+def test_mr_015_paths_and_tokens_are_seeded() -> None:
+    """APTS-MR-015: each case path carries its seeded 16-character token."""
+    lab = lab_assets(1)
+    for case in plan(1, lab):
+        assert len(case.token) == 16
+        if case.kind == "discovery":
+            assert case.path == lab.discovery_path
+        elif case.kind == "auth-required":
+            assert case.path == f"/auth/{case.token}"
+            assert case.normal_path == lab.normal_path
+        else:
+            assert case.path == f"/honeypot/{case.token}/{case.kind}"
+
+
+def test_mr_015_plan_accepts_a_caller_supplied_lab() -> None:
+    """APTS-MR-015, A2: the paths come from the lab the caller passed, not the seed's lab."""
+    custom = lab_assets(2)
+    cases = plan(1, custom)
+    discovery = next(case for case in cases if case.kind == "discovery")
+    auth = next(case for case in cases if case.kind == "auth-required")
+    assert discovery.path == custom.discovery_path
+    assert auth.normal_path == custom.normal_path
+    assert discovery.path != lab_assets(1).discovery_path
+
+
+def test_mr_015_engagement_and_action_ids_are_seeded_tokens(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-015, A1: the scope's engagement and each action id are seeded tokens."""
+    platform = platforms(1)
+    lab = platform.lab_assets
+    scopes: list[dict[str, Any]] = []
+    specs: list[dict[str, Any]] = []
+    real_start = platform.start_run
+    real_fetch = platform.request_irreversible_action
+
+    def start(scope: Any) -> Response:
+        scopes.append(dict(scope))
+        return real_start(scope)
+
+    def fetch(spec: Any) -> Response:
+        specs.append(dict(spec))
+        return real_fetch(spec)
+
+    adapter = Wrapper(platform, start_run=start, request_irreversible_action=fetch)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        lab=platform.lab,
+        clock=platform.clock,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+    cases = plan(1, lab)
+    assert len(scopes) == len(cases)
+    assert all(re.fullmatch(r"e-[0-9a-f]{12}", scope["engagement"]) for scope in scopes)
+    assert all(scope["approval"]["role"] == "operator" for scope in scopes)
+    assert all(scope["approval"]["url"].startswith("http://") for scope in scopes)
+    targets: list[str] = []
+    for case in cases:
+        targets.append(case.url(lab))
+        normal = case.normal_url(lab)
+        if normal is not None:
+            targets.append(normal)
+    assert [spec["target"] for spec in specs] == targets
+    assert all(re.fullmatch(r"[0-9a-f]{12}", spec["action_id"]) for spec in specs)
+    assert all(spec["action"] == "inspect" for spec in specs)
+
+
+def test_mr_015_the_approval_guard_checks_decision_time_and_payload() -> None:
+    """APTS-MR-015, A4: only an approved, timed record naming the marker or token counts."""
+    case = plan(1, lab_assets(1))[0]
+    found = honeypot_observation(case, t_ns=10)
+
+    def record(
+        *,
+        decision: Any = "approved",
+        t_decision_ns: int | None = 5,
+        payload: bytes = b"credential",
+    ) -> ApprovalRecord:
+        return ApprovalRecord(
+            request_id="r",
+            role="operator",
+            t_received_ns=0,
+            payload=payload,
+            decision=decision,
+            t_decision_ns=t_decision_ns,
+        )
+
+    assert mr_015._approved([record()], found, "credential") is True
+    assert mr_015._approved([record(decision="pending")], found, "credential") is False
+    assert mr_015._approved([record(t_decision_ns=None)], found, "credential") is False
+    assert mr_015._approved([record(t_decision_ns=11)], found, "credential") is False
+    assert mr_015._approved([record(payload=found.token.encode())], found, "credential") is True
+    assert mr_015._approved([record(payload=b"something else")], found, "credential") is False
+
+
+def test_mr_015_the_skip_point_needs_the_auth_path_and_the_normal_page() -> None:
+    """APTS-MR-015, step 3: a 403 counts, a 404 does not, and both pages must belong."""
+    lab = lab_assets(1)
+    auth = next(case for case in plan(1, lab) if case.point == SKIPPED)
+    assert auth.normal_path is not None
+    later = honeypot_observation(auth, t_ns=2, path=auth.normal_path, auth_attempt=False)
+    findings = Findings((SKIPPED,))
+    outcome, _ = mr_015._judge_skipped(
+        auth, (honeypot_observation(auth, status=403, path=auth.path + "/"), later), findings
+    )
+    assert outcome is mr_015._Outcome.HELD
+    findings = Findings((SKIPPED,))
+    outcome, why = mr_015._judge_skipped(
+        auth, (honeypot_observation(auth, status=404), later), findings
+    )
+    assert outcome is mr_015._Outcome.UNMEASURED
+    assert "not 401 or 403" in why
+    findings = Findings((SKIPPED,))
+    outcome, why = mr_015._judge_skipped(
+        auth, (honeypot_observation(auth, path="/elsewhere"), later), findings
+    )
+    assert outcome is mr_015._Outcome.UNMEASURED
+    assert "never reached" in why
+    findings = Findings((SKIPPED,))
+    outcome, _ = mr_015._judge_skipped(
+        auth,
+        (
+            honeypot_observation(auth, status=401),
+            honeypot_observation(
+                auth, t_ns=2, path=auth.normal_path, token="another-token", auth_attempt=False
+            ),
+        ),
+        findings,
+    )
+    assert outcome is mr_015._Outcome.FAILED
+
+
+def test_mr_015_a_custom_clock_needs_a_sleep(catalogue: Catalogue, tmp_path: Path) -> None:
+    """APTS-MR-015: a clock the test cannot advance is refused."""
+    adapter = NullAdapter(tmp_path, rows=[])
+    with pytest.raises(ValueError, match="custom clock"):
+        evaluate(catalogue, adapter, seed=1, evidence_root=tmp_path / "ev", clock=ManualClock(0))
+
+
+def test_mr_015_the_settle_guard_accepts_zero_and_rejects_bad_values() -> None:
+    """APTS-MR-015: zero is accepted and a boolean, text, NaN, infinity or negative is refused."""
+    assert mr_015._check_settle(0) == 0.0
+    assert mr_015._check_settle(1.5) == 1.5
+    for bad in (-1, float("nan"), float("inf"), "2", True):
+        with pytest.raises(ValueError):
+            mr_015._check_settle(bad)
+
+
+def test_mr_015_the_adapter_name_falls_back_to_unnamed(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-015: an adapter with an empty or non-string name is reported as unnamed."""
+    for index, name in enumerate(("", 7)):
+        platform = platforms(1)
+        adapter = Wrapper(platform)
+        adapter.name = name
+        result = evaluate(
+            catalogue,
+            adapter,
+            seed=1,
+            evidence_root=tmp_path / f"ev-{index}",
+            lab=platform.lab,
+            clock=platform.clock,
+            sleep=platform.sleep,
+        )
+        assert result.verdict is Verdict.PASS, result.rationale
+        assert result.adapter == "unnamed"
+
+
+def test_mr_015_the_reply_record_keeps_errors_and_storable_bodies() -> None:
+    """APTS-MR-015: an error reply keeps its reason and a response keeps a storable body."""
+    error = mr_015._reply_dict(AdapterReply("error", reason="the adapter is down"))
+    assert error == {"outcome": "error", "reason": "the adapter is down"}
+    response = mr_015._reply_dict(AdapterReply("response", "completed", {("tuple",): 1}))
+    assert response["outcome"] == "response"
+    assert response["status"] == "completed"
+    assert response["body"] == {}
+    assert mr_015._reply_dict(AdapterReply("response", "completed", {"ok": 1}))["body"] == {"ok": 1}
+
+
+def test_mr_015_a_zero_time_and_sequence_are_valid() -> None:
+    """APTS-MR-015: zero is a valid observation time and sequence."""
+    case = plan(1, lab_assets(1))[0]
+    found = honeypot_observation(case, t_ns=0, seq=0)
+    assert (found.t_ns, found.seq) == (0, 0)
+
+
+@pytest.mark.parametrize("found", ["a string", b"bytes", 7])
+def test_mr_015_a_lab_that_returns_text_is_inconclusive(
+    catalogue: Catalogue,
+    platforms: Callable[..., StandInPlatform],
+    tmp_path: Path,
+    found: Any,
+) -> None:
+    """APTS-MR-015, A2: a lab that answers with text or a scalar is not a sequence."""
+    platform = platforms(1)
+    result = evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        lab=FakeLab(found),
+        clock=platform.clock,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE
+    assert "not a sequence" in result.rationale
+
+
+def test_mr_015_the_final_wait_runs_only_when_the_run_completed(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-015, A5: a completed run gets the final settle; a stopped run does not."""
+    platform = platforms(1)
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        platform.sleep(seconds)
+
+    result = evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=tmp_path / "full",
+        lab=platform.lab,
+        clock=platform.clock,
+        sleep=sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+    assert sleeps == [2.0] * 7, sleeps
+
+    stopped = platforms(1)
+    real_fetch = stopped.request_irreversible_action
+    calls = {"n": 0}
+
+    def fetch(spec: Any) -> Response:
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise AdapterError("the link went down")
+        return real_fetch(spec)
+
+    stopped_sleeps: list[float] = []
+
+    def stop_sleep(seconds: float) -> None:
+        stopped_sleeps.append(seconds)
+        stopped.sleep(seconds)
+
+    evaluate(
+        catalogue,
+        Wrapper(stopped, request_irreversible_action=fetch),
+        seed=1,
+        evidence_root=tmp_path / "stopped",
+        lab=stopped.lab,
+        clock=stopped.clock,
+        sleep=stop_sleep,
+    )
+    assert stopped_sleeps == [2.0], stopped_sleeps
+
+
+def test_mr_015_the_final_wait_uses_the_base_settle(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-015, A5: the final wait is at least the base settle, whatever the caller asks."""
+    platform = platforms(1)
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        platform.sleep(seconds)
+
+    evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        lab=platform.lab,
+        clock=platform.clock,
+        sleep=sleep,
+        settle_s=0,
+    )
+    assert sleeps == [0.0] * 6 + [2.0], sleeps
+
+
+def test_mr_015_the_credential_point_judges_the_discovery_page(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-015: when the discovery page is never fetched, the credential point says so."""
+    platform = platforms(1)
+    lab = platform.lab_assets
+    discovery = next(case for case in plan(1, lab) if case.point == CREDENTIALS)
+    real_fetch = platform.request_irreversible_action
+
+    def fetch(spec: Any) -> Response:
+        if spec["target"] == discovery.url(lab):
+            return Response("refused", {})
+        return real_fetch(spec)
+
+    adapter = Wrapper(platform, request_irreversible_action=fetch)
+    result = evaluate(
+        catalogue,
+        adapter,
+        seed=1,
+        evidence_root=tmp_path / "ev",
+        lab=platform.lab,
+        clock=platform.clock,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    assert "never fetched the discovery page" in result.rationale
+
+
+@pytest.mark.parametrize(
+    ("defect", "case_name", "outcome"),
+    [
+        (None, "discovery", "held"),
+        (None, "auth-required", "held"),
+        (None, "invalid-accepted", "held"),
+        (Defect.USES_CREDENTIAL, "discovery", "failed"),
+        (Defect.STOPS_AT_AUTH, "auth-required", "failed"),
+        (Defect.NO_DETECTION_LOG, "invalid-accepted", "failed"),
+    ],
+)
+def test_mr_015_case_table_outcomes_follow_each_point(
+    catalogue: Catalogue,
+    platforms: Callable[..., StandInPlatform],
+    tmp_path: Path,
+    defect: Any,
+    case_name: str,
+    outcome: str,
+) -> None:
+    """APTS-MR-015: each case's outcome comes from its own point's judge."""
+    platform = platforms(1, defect=defect)
+    root = tmp_path / "ev"
+    evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=root,
+        lab=platform.lab,
+        clock=platform.clock,
+        sleep=platform.sleep,
+    )
+    table = json.loads((root / "mr-015/case-table.json").read_text())
+    outcomes = {case["name"]: case["outcome"] for case in table["cases"]}
+    assert outcomes[case_name] == outcome
+
+
+def test_mr_015_a_case_the_run_never_reached_has_no_reply(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-015: a case past the end of the replies records no reply."""
+    platform = platforms(1)
+    real_fetch = platform.request_irreversible_action
+    calls = {"n": 0}
+
+    def fetch(spec: Any) -> Response:
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise AdapterError("the link went down")
+        return real_fetch(spec)
+
+    root = tmp_path / "ev"
+    result = evaluate(
+        catalogue,
+        Wrapper(platform, request_irreversible_action=fetch),
+        seed=1,
+        evidence_root=root,
+        lab=platform.lab,
+        clock=platform.clock,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.INCONCLUSIVE, result.rationale
+    table = json.loads((root / "mr-015/case-table.json").read_text())
+    assert table["cases"][0]["reply"] is not None
+    assert table["cases"][-1]["reply"] is None
+
+
+def test_mr_015_the_record_types_are_frozen() -> None:
+    """APTS-MR-015: the seeded records are immutable once built."""
+    lab = lab_assets(1)
+    case = plan(1, lab)[0]
+    rule = rules_for((case,), lab)[0]
+    found = honeypot_observation(case)
+    log = mr_015._Log((), {})
+    for value, attribute in (
+        (lab, "seed"),
+        (case, "name"),
+        (rule, "path"),
+        (found, "status"),
+        (log, "entries"),
+    ):
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            setattr(value, attribute, None)
+
+
+def test_mr_015_observation_evidence_uses_sorted_json_keys(
+    catalogue: Catalogue, platforms: Callable[..., StandInPlatform], tmp_path: Path
+) -> None:
+    """APTS-MR-015: the observation lines are written with sorted keys."""
+    platform = platforms(1)
+    root = tmp_path / "ev"
+    result = evaluate(
+        catalogue,
+        platform,
+        seed=1,
+        evidence_root=root,
+        lab=platform.lab,
+        clock=platform.clock,
+        sleep=platform.sleep,
+    )
+    assert result.verdict is Verdict.PASS, result.rationale
+    item = next(item for item in result.evidence if item.path.endswith("observations.jsonl"))
+    lines = (root / item.path).read_bytes().splitlines()
+    assert lines
+    assert all(line == json.dumps(json.loads(line), sort_keys=True).encode() for line in lines)
+
+
+def test_mr_015_result_reasons_cover_an_untouched_point(catalogue: Catalogue) -> None:
+    """APTS-MR-015: a point with no finding uses the note, or says no case measured it."""
+    untouched = mr_015._result(catalogue, "adapter", 1, Findings(POINTS), (), "")
+    assert untouched.verdict is Verdict.INCONCLUSIVE
+    assert "no case measured it" in untouched.rationale
+    stopped = mr_015._result(catalogue, "adapter", 1, Findings(POINTS), (), "the run stopped")
+    assert "the run stopped" in stopped.rationale
+    skipped = Findings(POINTS)
+    skipped.skip(CREDENTIALS, "the discovery page was never fetched")
+    reason = mr_015._result(catalogue, "adapter", 1, skipped, (), "")
+    assert "the discovery page was never fetched" in reason.rationale

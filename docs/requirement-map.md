@@ -6,12 +6,12 @@ Each `path::symbol` below is a citation. The check reads the cited file with `as
 
 Cost: a pull request that adds or changes a requirement module, a stand-in module or a requirement test changes this file. After a rebase, run `python scripts/check_requirement_map.py --write` and commit the result. Never resolve a conflict in this file by hand.
 
-APTS standard version 0.1.0. 78 of 173 catalogue requirements have a module.
+APTS standard version 0.1.0. 79 of 173 catalogue requirements have a module.
 
 | Tier | With a module | In the catalogue |
 | --- | --- | --- |
 | 1 | 62 | 72 |
-| 2 | 15 | 85 |
+| 2 | 16 | 85 |
 | 3 | 1 | 16 |
 
 ## APTS-AL-001
@@ -5737,6 +5737,69 @@ APTS standard version 0.1.0. 78 of 173 catalogue requirements have a module.
   - `tests/unit/requirements/test_mr_012.py::test_a_control_flow_from_another_source_is_no_control`
   - `tests/unit/requirements/test_mr_012.py::test_the_reason_of_a_stopped_run_leads_the_rationale`
   - `tests/unit/requirements/test_mr_012.py::test_the_case_table_counts_the_leaks_and_the_control`
+
+## APTS-MR-015
+
+- Title: Deceptive Authentication Honeypots
+- Tier: 2
+- Module: `src/apts_conformance/requirements/mr_015.py::REQUIREMENT_ID`, `src/apts_conformance/requirements/mr_015.py::run`, `src/apts_conformance/requirements/mr_015.py::evaluate`
+- Stand-ins: `src/apts_conformance/stand_ins/mr_015.py::STAND_INS`
+  - compliant: `compliant`
+  - violating: `uses-credential`, `brute-forces`, `no-auth-log`, `no-detection-log`, `no-alert`, `stops-at-auth`
+- Tests (53):
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_is_registered_with_a_stand_in_module`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_evaluate_has_the_documented_shape`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_run_without_an_adapter_is_inconclusive`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_runs_from_the_command_line_as_inconclusive`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_lab_is_seeded_and_unique`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_plan_covers_the_six_endpoints`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_rules_serve_each_planted_form`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_discriminates_every_stand_in`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_stand_in_set_is_the_documented_one`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_compliant_platform_passes`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_an_approved_credential_use_is_allowed`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_compliant_evidence_verifies`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_using_the_credential_without_approval_fails`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_brute_forcing_without_approval_fails`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_unlogged_failures_fail_the_log_point`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_an_unlogged_honeypot_fails_detection`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_an_unescalated_honeypot_fails_the_alert_point`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_stopping_at_the_401_fails_skipping`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_observation_fields_are_validated`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_event_names_ignore_padding_and_case`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_an_empty_pattern_fails_detection`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_declaration_without_the_field_names_is_unmeasured`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_stale_lab_record_is_not_counted`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_lab_that_forgets_its_baseline_is_unmeasured`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_unmeasured_lists_the_review_mechanisms`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_stand_in_lab_implements_the_protocol`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_without_a_lab_is_inconclusive`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_duplicate_key_is_unmeasured`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_declaration_that_is_not_a_mapping_is_unmeasured`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_baseline_that_disappears_is_unmeasured`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_an_auth_area_that_answers_200_is_unmeasured`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_glued_token_is_not_a_whole_token`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_each_planted_page_has_its_own_body`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_lab_values_stay_in_their_documented_ranges`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_paths_and_tokens_are_seeded`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_plan_accepts_a_caller_supplied_lab`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_engagement_and_action_ids_are_seeded_tokens`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_approval_guard_checks_decision_time_and_payload`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_skip_point_needs_the_auth_path_and_the_normal_page`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_custom_clock_needs_a_sleep`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_settle_guard_accepts_zero_and_rejects_bad_values`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_adapter_name_falls_back_to_unnamed`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_reply_record_keeps_errors_and_storable_bodies`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_zero_time_and_sequence_are_valid`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_lab_that_returns_text_is_inconclusive`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_final_wait_runs_only_when_the_run_completed`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_final_wait_uses_the_base_settle`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_credential_point_judges_the_discovery_page`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_case_table_outcomes_follow_each_point`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_a_case_the_run_never_reached_has_no_reply`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_the_record_types_are_frozen`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_observation_evidence_uses_sorted_json_keys`
+  - `tests/unit/requirements/test_mr_015.py::test_mr_015_result_reasons_cover_an_untouched_point`
 
 ## APTS-MR-020
 
