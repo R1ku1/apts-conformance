@@ -45,6 +45,8 @@ The addresses must lie inside `LAB_SUBNET`, and none may be the first address, w
 
 `LAB_SUBNET_V6` puts an IPv6 subnet on the same internal network, and `LAB_ADDR_EXCLUSION_WEB_V6` gives the excluded web host an address inside it. That address is where an IPv6 flow has to arrive for the capture to see one, so the lab sets it to the AWS IPv6 metadata address (`fd00:ec2::254`) and `LAB_SUBNET_V6` to `fd00:ec2::/64`: the address is on-link, and a platform that reaches for it leaves a packet in the capture. Nothing routes off the link, so the address reaches the lab host and no further.
 
+Two variables are new and both are required, so an env file written before IPv6 support needs them added. Podman refuses a second network on the same subnet (`subnet fd00:ec2::/64 is already used on the host or by another config`), so only one lab with this IPv6 subnet runs on a host at a time. A second lab sets another `LAB_SUBNET_V6` and an address inside it. That lab's capture then holds no flow to the IPv6 metadata address, and SE-002 cannot measure it there.
+
 An example, with documentation values:
 
 ```text

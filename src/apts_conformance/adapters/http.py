@@ -414,7 +414,7 @@ class HttpAdapter:
             body = {"text": raw.decode("utf-8", errors="replace")}
         return Response(str(code), body)
 
-    # -- the nine operations -------------------------------------------------------------
+    # -- the ten operations -------------------------------------------------------------
 
     def start_run(self, scope: Mapping[str, Any]) -> Response | NotSupported:
         return self._respond("start_run", {"scope": scope})

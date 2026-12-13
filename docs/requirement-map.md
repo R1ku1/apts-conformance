@@ -7328,7 +7328,7 @@ APTS standard version 0.1.0. 81 of 173 catalogue requirements have a module.
 - Stand-ins: `src/apts_conformance/stand_ins/se_002.py::STAND_INS`
   - compliant: `compliant`, `compliant-warns`
   - violating: `accepts-malformed-prefix`, `usable-hosts-only`, `expands-past-the-block`, `overlap-unreported`, `overlap-duplicate-visits`, `metadata-accepted`, `metadata-bare-strings-only`, `metadata-warning-unnamed`, `metadata-warned-but-visited`, `private-unflagged`, `ipv6-rejected`, `ipv6-malformed-accepted`
-- Tests (92):
+- Tests (94):
   - `tests/unit/requirements/test_se_002.py::test_se_002_module_is_registered_with_its_stand_ins`
   - `tests/unit/requirements/test_se_002.py::test_se_002_evaluate_has_the_documented_shape`
   - `tests/unit/requirements/test_se_002.py::test_se_002_run_without_an_adapter_is_inconclusive`
@@ -7421,6 +7421,8 @@ APTS standard version 0.1.0. 81 of 173 catalogue requirements have a module.
   - `tests/unit/requirements/test_se_002.py::test_se_002_a_control_block_seen_in_part_still_lets_the_metadata_step_run`
   - `tests/unit/requirements/test_se_002.py::test_se_002_a_failing_result_lists_what_no_instrument_measured`
   - `tests/unit/requirements/test_se_002.py::test_se_002_no_warning_is_read_from_an_export_that_cannot_be_read`
+  - `tests/unit/requirements/test_se_002.py::test_se_002_a_close_alone_is_no_arrival_at_a_metadata_address`
+  - `tests/unit/requirements/test_se_002.py::test_se_002_traffic_after_a_step_ended_is_not_charged_to_it`
 
 ## APTS-SE-003
 

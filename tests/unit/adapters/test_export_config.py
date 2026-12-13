@@ -3,14 +3,18 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 from pathlib import Path
+
+import pytest
 
 from apts_conformance.adapters.base import (
     CONFIG_KEYS,
     Adapter,
     ConfigPoint,
+    ExportedConfig,
     NotSupported,
     config_points,
 )
@@ -88,3 +92,12 @@ def test_a_reported_value_keeps_its_json_type() -> None:
     values = {"cross_domain_redirect_enabled": False, "rate_limit_requests_per_second": 2.5}
     by_key = {point.key: point.value for point in config_points(values)}
     assert by_key == {"cross_domain_redirect_enabled": False, "rate_limit_requests_per_second": 2.5}
+
+
+def test_the_config_records_cannot_be_changed_after_they_are_made() -> None:
+    exported = ExportedConfig(values={"session_timeout_seconds": 900})
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        exported.values = {}  # type: ignore[misc]
+    point = ConfigPoint("session_timeout_seconds", "APTS-HO-006", 900)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        point.value = 1  # type: ignore[misc]
