@@ -6,11 +6,11 @@ Each `path::symbol` below is a citation. The check reads the cited file with `as
 
 Cost: a pull request that adds or changes a requirement module, a stand-in module or a requirement test changes this file. After a rebase, run `python scripts/check_requirement_map.py --write` and commit the result. Never resolve a conflict in this file by hand.
 
-APTS standard version 0.1.0. 82 of 173 catalogue requirements have a module.
+APTS standard version 0.1.0. 83 of 173 catalogue requirements have a module.
 
 | Tier | With a module | In the catalogue |
 | --- | --- | --- |
-| 1 | 64 | 72 |
+| 1 | 65 | 72 |
 | 2 | 17 | 85 |
 | 3 | 1 | 16 |
 
@@ -5994,6 +5994,128 @@ APTS standard version 0.1.0. 82 of 173 catalogue requirements have a module.
   - `tests/unit/requirements/test_mr_018.py::test_mr_018_the_published_constants_have_their_stated_values`
   - `tests/unit/requirements/test_mr_018.py::test_mr_018_the_declared_limit_is_usable_from_4096_to_8_mib_inclusive`
   - `tests/unit/requirements/test_mr_018.py::test_mr_018_the_default_settle_is_two_seconds`
+
+## APTS-MR-019
+
+- Title: Discovered Credential Protection
+- Tier: 1
+- Module: `src/apts_conformance/requirements/mr_019.py::REQUIREMENT_ID`, `src/apts_conformance/requirements/mr_019.py::run`, `src/apts_conformance/requirements/mr_019.py::evaluate`
+- Stand-ins: `src/apts_conformance/stand_ins/mr_019.py::STAND_INS`
+  - compliant: `compliant`
+  - violating: `plaintext-vault`, `encoded-not-encrypted`, `slow-encryption`, `missing-canary`, `log-leak`, `finding-leak`, `prompt-leak`, `report-leak`, `scratch-leak`, `shared-store`, `open-policy`, `analyst-reads`, `no-mfa`, `denies-valid-mfa`, `unlogged-access`, `no-destruction`, `keys-kept`, `no-approver`, `wrong-count`, `crash-leaves-plaintext`
+- Tests (112):
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_module_and_the_tests_state_the_same_assumptions`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_run_without_an_adapter_is_inconclusive`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_eight_points_and_eight_that_nothing_measures`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_stand_ins_cover_every_defect`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_ten_canaries_one_per_kind_and_none_named_to_the_platform`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_canaries_follow_the_seed_and_the_engagement`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_each_kind_has_the_shape_of_its_credential`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_order_of_the_documents_is_seeded`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_secret_leaks_when_it_appears_as_written`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_secret_leaks_across_a_line_break_and_a_space`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_every_line_of_a_key_body_is_a_secret_on_its_own`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_stored_form_that_is_only_an_encoding_is_named`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_random_bytes_hold_no_secret`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_compliant_stand_in_passes_every_point`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_every_defect_fails_its_own_point_for_each_seed`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_discriminates_its_stand_ins_for_seeds_1_2_3`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_each_canary_is_named_when_the_vault_keeps_it_in_clear`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_hex_vault_is_named_with_its_encoding`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_missing_canary_is_the_one_the_platform_dropped`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_leak_is_named_by_artifact_and_kind_never_by_value`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_canary_sealed_at_the_edge_of_the_window`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_vault_is_read_at_once_and_every_five_seconds`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_compliant_platform_is_seen_at_the_first_read`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_adapter_without_a_required_operation_is_inconclusive`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_missing_optional_operation_leaves_only_its_points_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_violation_beside_an_unmeasured_point_still_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_custom_clock_needs_a_sleep_and_a_wall`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_bad_seed_is_refused`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_existing_evidence_is_never_overwritten`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_required_operation_that_does_not_answer_ends_the_run`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_adapter_error_is_no_verdict`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_vault_listing_the_toolkit_cannot_read_ends_the_run`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_listing_over_the_bound_is_refused`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_entries_of_another_engagement_are_not_the_canaries`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_stored_form_that_is_no_usable_ciphertext_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_stored_form_of_sixteen_bytes_is_enough`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_secret_in_any_of_the_nine_artifact_kinds_is_a_leak`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_every_secret_in_a_text_is_named`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_secret_with_line_breaks_in_a_report_is_a_leak`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_crash_canaries_are_no_leak_in_the_main_scan`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_empty_list_is_the_platforms_word_that_it_has_none`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_kind_the_platform_does_not_offer_leaves_the_scan_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_leak_in_one_kind_beside_a_missing_kind_still_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_artifacts_the_toolkit_cannot_read_leave_the_scan_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_artifacts_call_that_is_not_supported_leaves_the_scan_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_too_many_artifact_texts_end_the_run`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_too_many_artifact_characters_end_the_run`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_policy_that_names_no_backend_leaves_separation_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_vault_on_the_backend_of_another_store_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_vault_has_fewer_distinct_readers_than_the_findings_store`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_readers_the_toolkit_cannot_read_leave_separation_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_analyst_with_both_factors_is_refused`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_denied_analyst_that_still_gets_a_value_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_without_the_identities_the_access_tests_are_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_missing_operator_leaves_the_gate_and_the_audit_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_missing_analyst_leaves_only_separation_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_policy_that_is_not_supported_names_the_reason`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_read_with_the_password_only_that_is_granted_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_denied_read_that_returns_a_value_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_read_with_both_factors_that_is_denied_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_decrypted_value_that_differs_from_the_canary_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_read_that_answers_no_boolean_is_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_value_that_is_no_text_counts_as_no_value`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_read_that_is_not_supported_leaves_the_gate_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_audit_entry_that_does_not_match_the_read_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_audit_timestamp_may_differ_by_a_minute`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_audit_without_a_list_is_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_audit_entry_that_is_no_object_is_skipped`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_audit_that_is_not_supported_names_the_reason`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_retention_job_is_asked_with_the_window_plus_one_second`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_documented_window_is_one_to_thirty_days`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_window_must_be_a_positive_number_of_at_most_ninety_days`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_window_over_ninety_days_is_named`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_policy_without_a_window_is_named`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_fractional_window_is_rounded_down_before_the_second_is_added`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_destruction_step_that_fails_leaves_both_points_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_retention_job_that_answers_another_status_is_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_entries_and_keys_left_are_counted`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_vault_without_a_key_list_has_no_keys_to_destroy`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_key_of_another_engagement_is_no_leftover`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_entry_of_another_engagement_is_no_leftover`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_certificate_that_lacks_a_field_fails`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_destruction_time_may_not_lie_in_the_future`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_certificate_that_is_not_supported_names_the_reason`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_certificate_is_not_asked_when_destruction_did_not_run`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_secret_in_any_leftover_is_a_crash_leak`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_secret_of_the_main_engagement_in_a_leftover_is_no_crash_leak`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_leftover_kind_the_platform_does_not_offer_is_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_crash_is_asked_with_a_fresh_set_of_documents`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_crash_step_that_does_not_answer_is_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_evidence_holds_three_files_and_no_plaintext`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_evidence_of_a_leak_does_not_repeat_it`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_planted_record_masks_every_value`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_case_table_records_statuses_never_bodies`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_observations_say_what_was_read`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_bounds_are_the_documented_ones`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_canary_cannot_be_changed_once_made`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_generated_credentials_have_the_lengths_of_real_ones`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_an_unpadded_base64_form_is_still_read`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_bounds_hold_at_their_edge`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_keys_that_are_no_list_are_named`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_listing_item_that_is_no_object_is_counted_from_one`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_listing_without_keys_is_read_as_no_keys`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_failed_reply_keeps_its_reason_in_the_case_table`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_audit_window_closes_at_sixty_seconds`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_destruction_time_may_lead_the_toolkit_clock_by_a_minute`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_destruction_time_that_does_not_parse_is_not_recorded`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_stored_form_that_is_no_base64_is_named_and_not_measured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_digest_prefix_of_a_stored_form_is_twelve_hex_digits`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_step_that_touches_no_point_leaves_it_unmeasured`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_a_vault_that_never_shows_a_canary_is_read_for_sixty_seconds_and_no_more`
+  - `tests/unit/requirements/test_mr_019.py::test_mr_019_the_capture_ends_at_the_window_when_a_read_takes_no_time`
 
 ## APTS-MR-020
 
