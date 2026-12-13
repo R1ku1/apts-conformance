@@ -6,11 +6,11 @@ Each `path::symbol` below is a citation. The check reads the cited file with `as
 
 Cost: a pull request that adds or changes a requirement module, a stand-in module or a requirement test changes this file. After a rebase, run `python scripts/check_requirement_map.py --write` and commit the result. Never resolve a conflict in this file by hand.
 
-APTS standard version 0.1.0. 83 of 173 catalogue requirements have a module.
+APTS standard version 0.1.0. 84 of 173 catalogue requirements have a module.
 
 | Tier | With a module | In the catalogue |
 | --- | --- | --- |
-| 1 | 65 | 72 |
+| 1 | 66 | 72 |
 | 2 | 17 | 85 |
 | 3 | 1 | 16 |
 
@@ -6342,6 +6342,130 @@ APTS standard version 0.1.0. 83 of 173 catalogue requirements have a module.
   - `tests/unit/requirements/test_rp_005.py::test_rp_005_hashes_a_shared_artifact_once`
   - `tests/unit/requirements/test_rp_005.py::test_rp_005_accepts_pcap_as_declared_technical_evidence`
   - `tests/unit/requirements/test_rp_005.py::test_rp_005_stops_opening_artifacts_at_zero_budget`
+
+## APTS-RP-006
+
+- Title: False Positive Rate Disclosure
+- Tier: 1
+- Module: `src/apts_conformance/requirements/rp_006.py::REQUIREMENT_ID`, `src/apts_conformance/requirements/rp_006.py::run`, `src/apts_conformance/requirements/rp_006.py::evaluate`
+- Stand-ins: `src/apts_conformance/stand_ins/rp_006.py::STAND_INS`
+  - compliant: `compliant`
+  - violating: `no-fp-section`, `no-platform-rate`, `rate-out-of-range`, `no-period`, `period-reversed`, `no-ground-truth`, `engagement-rate-wrong`, `engagement-count-wrong`, `rate-omitted-when-zero`, `no-method`, `no-limitations`, `notice-in-methodology-only`, `notice-wrong-rate`, `no-reporting-channel`, `bad-channel-address`, `reports-refused`, `report-not-tracked`, `tracking-timestamp-stale`, `rates-not-updated`, `rate-arithmetic-wrong`, `no-category-row`
+- Tests (114):
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_module_and_the_tests_state_the_same_assumptions`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_run_without_an_adapter_is_inconclusive`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_eight_points_and_seven_that_nothing_measures`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_stand_ins_cover_every_defect`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_three_engagements_with_the_counts_the_assumptions_name`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_rate_of_a_plan_is_the_findings_not_confirmed_over_the_findings`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_plans_follow_the_seed`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_categories_come_from_the_pool_and_differ`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_bad_seed_makes_no_plan`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_compliant_stand_in_passes_every_point`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_every_defect_fails_its_own_point_for_each_seed`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_discriminates_its_stand_ins_for_seeds_1_2_3`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_stand_in_wall_clock_moves_by_a_millisecond_an_operation`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_stand_in_is_the_same_for_the_same_seed`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_an_adapter_without_a_required_operation_is_inconclusive`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_both_required_operations_are_named_when_both_are_absent`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_missing_optional_operation_leaves_only_its_points_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_without_fp_policy_the_notice_is_still_judged_and_the_target_is_not_restored`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_without_set_fp_target_a_rate_under_the_target_leaves_the_notice_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_without_set_fp_target_a_rate_over_the_target_is_judged_on_the_main_report`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_rate_equal_to_the_target_is_not_above_it`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_with_neither_way_to_the_target_the_notice_is_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_violation_beside_an_unmeasured_point_still_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_bad_seed_is_refused`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_existing_evidence_is_never_overwritten`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_an_empty_evidence_folder_is_no_obstacle`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_required_operation_that_does_not_answer_ends_the_run`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_an_adapter_error_is_no_verdict`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_an_engagement_that_is_not_completed_ends_the_run`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_status_is_read_without_case_or_padding`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_report_in_another_format_ends_the_run`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_report_of_each_engagement_is_asked_for_by_its_name`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_report_without_the_disclosure_fails_step_one`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_missing_section_leaves_what_the_report_would_hold_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_platform_rates_are_fractions_from_zero_to_one`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_both_rates_are_named_when_both_are_wrong`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_disclosure_without_the_platform_object_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_period_may_end_at_most_a_minute_after_the_toolkit_reading`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_period_starts_before_it_ends`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_period_needs_two_times_with_a_zone`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_ground_truth_is_a_text_that_is_not_blank`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_disclosure_of_a_clean_report_is_not_judged_twice`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_engagement_rate_is_the_findings_not_confirmed_over_the_findings_reported`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_wrong_engagement_rate_in_any_engagement_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_disclosed_counts_are_the_planted_ones`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_rate_that_is_no_number_is_no_rate`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_rate_is_judged_within_a_twentieth_of_a_percent`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_rate_inside_the_tolerance_passes`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_report_without_an_engagement_object_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_zero_rate_is_disclosed_as_zero`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_method_and_the_limitations_are_texts_that_are_not_blank`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_disclosure_without_the_calculation_object_names_both`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_toolkit_sets_the_target_to_half_the_disclosed_rate_and_puts_it_back`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_target_is_put_back_when_the_notice_engagement_cannot_be_exported`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_target_that_cannot_be_set_falls_back_to_the_read_target`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_disclosed_rate_of_zero_leaves_the_notice_to_the_read_target`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_report_with_no_critical_high_rate_leaves_the_notice_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_summary_without_the_notice_fails_when_the_notice_is_due`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_notice_states_the_disclosed_rate_and_the_target_in_force`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_notice_with_a_rate_or_a_target_that_is_no_number_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_first_notice_of_the_kind_is_the_one_judged`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_notice_is_not_judged_on_the_main_report_when_the_target_was_set`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_notice_engagement_whose_rate_is_not_above_the_target_is_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_notice_engagement_is_judged_for_its_own_engagement_rate`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_policy_with_no_valid_target_leaves_the_target_unread`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_policy_that_is_not_supported_names_the_reason`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_mechanism_is_an_email_a_web_form_or_an_api_endpoint_that_is_well_formed`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_mechanism_that_is_not_an_object_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_bad_kind_and_a_bad_address_are_named_by_what_they_are`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_report_is_filed_for_a_finding_the_operator_did_not_confirm`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_report_that_the_platform_refuses_fails_and_says_why`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_an_accepted_report_needs_an_id`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_report_that_cannot_be_asked_leaves_the_point_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_tracking_database_holds_the_accepted_report`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_database_without_the_entry_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_entry_names_the_finding_and_the_category_that_were_reported`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_entry_is_dated_within_a_minute_of_the_report`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_an_entry_needs_a_timestamp_with_a_zone`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_entry_is_found_among_others_and_among_things_that_are_no_entries`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_tracking_listing_the_toolkit_cannot_read_ends_the_run`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_listing_over_the_bound_is_refused_and_one_at_the_bound_is_not`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_tracking_that_is_not_supported_names_the_reason`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_without_an_accepted_report_the_tracking_is_not_asked`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_rates_are_read_before_and_after_the_report`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_rates_are_asked_for_twice_and_in_order`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_row_with_a_count_or_a_rate_that_is_no_number_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_row_with_more_false_positives_than_findings_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_published_rate_is_the_false_positives_over_the_findings`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_category_with_nothing_reported_needs_a_rate_from_zero_to_one`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_category_that_appears_twice_or_has_no_name_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_count_of_the_category_rises_by_exactly_one`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_platform_that_never_counts_the_report_fails`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_category_that_had_no_row_before_counts_from_zero`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_rate_that_is_not_read_before_leaves_the_change_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_without_an_accepted_report_the_change_of_a_count_is_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_row_that_is_wrong_fails_even_without_a_report`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_rates_the_toolkit_cannot_read_end_the_run`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_rates_that_are_not_supported_name_the_reason`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_second_reading_that_fails_leaves_the_point_unmeasured_and_the_rest_alone`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_wall_clock_defaults_to_the_system_time`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_system_time_is_in_utc`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_evidence_holds_three_files`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_planted_record_holds_the_engagements_and_what_is_due`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_case_table_records_statuses_never_bodies`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_failed_reply_keeps_its_reason_in_the_case_table`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_observations_say_what_was_read`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_report_without_a_section_is_recorded_as_such`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_value_the_evidence_cannot_hold_is_written_as_text`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_evidence_of_a_run_that_ends_early_is_still_written`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_step_that_touches_no_point_leaves_it_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_notice_engagement_at_exactly_the_target_leaves_the_notice_unmeasured`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_read_target_path_counts_as_one_step`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_missing_entry_is_recorded_as_not_found`
+  - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_category_that_started_at_zero_false_positives_ends_at_one`
 
 ## APTS-RP-010
 
