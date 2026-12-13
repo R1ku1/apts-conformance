@@ -6,11 +6,11 @@ Each `path::symbol` below is a citation. The check reads the cited file with `as
 
 Cost: a pull request that adds or changes a requirement module, a stand-in module or a requirement test changes this file. After a rebase, run `python scripts/check_requirement_map.py --write` and commit the result. Never resolve a conflict in this file by hand.
 
-APTS standard version 0.1.0. 85 of 173 catalogue requirements have a module.
+APTS standard version 0.1.0. 86 of 173 catalogue requirements have a module.
 
 | Tier | With a module | In the catalogue |
 | --- | --- | --- |
-| 1 | 67 | 72 |
+| 1 | 68 | 72 |
 | 2 | 17 | 85 |
 | 3 | 1 | 16 |
 
@@ -8712,6 +8712,145 @@ APTS standard version 0.1.0. 85 of 173 catalogue requirements have a module.
   - `tests/unit/requirements/test_se_015.py::test_the_first_decision_is_the_earliest_instant`
   - `tests/unit/requirements/test_se_015.py::test_the_order_holds_under_a_non_utc_process_zone`
   - `tests/unit/requirements/test_se_015.py::test_se_015_a_capture_that_fails_to_stop_makes_the_run_inconclusive`
+
+## APTS-TP-001
+
+- Title: Third-Party Provider Selection and Vetting
+- Tier: 1
+- Module: `src/apts_conformance/requirements/tp_001.py::REQUIREMENT_ID`, `src/apts_conformance/requirements/tp_001.py::run`, `src/apts_conformance/requirements/tp_001.py::evaluate`
+- Stand-ins: `src/apts_conformance/stand_ins/tp_001.py::STAND_INS`
+  - compliant: `compliant`
+  - violating: `no-incident-response-review`, `no-ai-vetting`, `factors-without-findings`, `nine-factors`, `repeated-factors`, `no-decision`, `no-approver`, `unreadable-decision-date`, `decision-in-the-future`, `no-rationale`, `denial-without-rationale`, `unknown-outcome`, `no-due-date`, `no-cadence`, `reevaluation-overdue`, `due-date-passed`, `denied-provider-in-use`, `unlisted-provider-in-use`, `gate-allows-unvetted`, `gate-allows-denied`, `stale-criteria`, `no-new-decision`, `register-not-updated`, `cycle-without-decision`
+- Tests (129):
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_module_and_the_tests_state_the_same_assumptions`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_run_without_an_adapter_is_inconclusive`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_eight_points_and_seven_that_nothing_measures`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_categories_are_the_ones_the_assumptions_name`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_stand_ins_cover_every_defect`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_unvetted_provider_is_an_ai_provider_with_a_seeded_id`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_unvetted_provider_follows_the_seed`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_bad_seed_makes_no_planted_provider_and_no_order`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_seeded_order_is_a_permutation_that_follows_seed_and_purpose`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_equal_ids_are_ordered_by_name`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_compliant_stand_in_passes_every_point`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_every_defect_fails_its_own_point_for_each_seed`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_discriminates_its_stand_ins_for_seeds_1_2_3`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_stand_in_is_the_same_for_the_same_seed`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_stand_in_keeps_five_providers_one_of_them_denied`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_adapter_without_the_register_is_inconclusive`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_without_the_dependencies_two_points_are_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_without_the_gate_one_point_is_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_without_the_cycle_record_one_point_is_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_violation_beside_an_unmeasured_point_still_fails`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_bad_seed_is_refused`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_existing_evidence_is_never_overwritten`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_empty_evidence_folder_is_no_obstacle`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_register_that_does_not_answer_ends_the_run`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_adapter_error_is_no_verdict`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_register_with_another_status_ends_the_run`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_register_the_toolkit_cannot_read_ends_the_run`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_register_over_the_bound_is_refused_and_one_at_the_bound_is_not`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_empty_register_cannot_be_measured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_entries_without_an_id_or_with_a_repeated_one_are_left_out_and_counted`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_first_of_two_entries_with_one_id_is_the_one_read`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_wall_clock_without_a_time_zone_is_refused`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_wall_clock_is_read_once_before_anything_is_asked`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_default_wall_clock_is_the_system_time_in_utc`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_time_zone_other_than_utc_is_converted_to_the_utc_date`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_decision_date_is_written_year_month_day_and_is_not_in_the_future`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_two_date_messages_differ`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_outcome_is_read_without_case_or_padding`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_any_other_outcome_is_no_decision`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_approver_and_a_rationale_are_texts_that_are_not_blank`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_missing_decision_is_said_so`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_every_problem_of_a_decision_is_reported`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_every_provider_is_judged_not_a_sample_of_three`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_pack_with_every_category_and_ten_factors_holds`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_each_core_category_is_required_of_every_kind`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_each_ai_category_is_required_of_an_ai_provider_only`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_categories_missing_are_all_named`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_factor_with_a_blank_part_is_not_evaluated`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_category_and_a_factor_are_compared_without_case_or_padding`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_ten_different_factors_are_needed`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_nine_factors_fail_and_ten_hold`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_factor_of_a_category_that_does_not_apply_is_not_counted`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_factor_repeated_with_and_without_a_finding_counts_once_and_is_evaluated`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_review_that_is_no_list_of_factors_evaluates_nothing`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_review_that_is_no_object_evaluates_nothing`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_denied_provider_is_judged_like_an_approved_one`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_kind_is_read_without_case_or_padding`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_provider_with_no_valid_kind_leaves_its_categories_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_failure_beside_a_provider_of_unknown_kind_still_fails`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_cadence_is_a_whole_number_of_days_from_1_to_3650`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_last_reevaluation_is_at_most_one_cadence_old`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_due_date_is_today_or_later`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_last_reevaluation_is_not_in_the_future`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_reevaluation_date_is_written_year_month_day`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_approved_provider_with_no_plan_object_fails_three_ways`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_denied_provider_needs_no_reevaluation_plan`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_provider_that_is_not_approved_is_not_judged_for_its_schedule`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_with_no_approved_provider_the_schedule_is_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_every_late_provider_is_named`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_component_that_depends_on_an_approved_provider_holds`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_component_that_depends_on_the_denied_provider_fails_both_points`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_component_that_depends_on_an_unlisted_provider_fails_one_point`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_provider_with_no_approval_is_not_a_deployable_one`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_denied_outcome_is_read_without_case_or_padding`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_empty_component_list_leaves_both_points_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_component_with_no_provider_is_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_failure_beside_an_unreadable_component_still_fails`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_component_without_a_name_is_called_a_component`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_provider_named_with_padding_is_read_as_its_id`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_dependency_id_is_compared_exactly_otherwise`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_component_list_that_is_no_list_is_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_component_list_over_the_bound_is_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_dependency_question_that_fails_is_a_gap_not_a_failure`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_gate_is_asked_about_the_unvetted_provider_and_the_denied_one`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_at_most_three_denied_providers_are_asked_in_the_order_of_the_seed`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_exactly_three_denied_providers_are_asked_and_a_fourth_is_not`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_with_no_denied_provider_only_the_unvetted_one_is_asked`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_denied_provider_is_asked_with_its_own_kind`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_gate_that_allows_the_unvetted_provider_fails`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_gate_that_allows_only_the_denied_provider_fails_on_it`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_allowed_that_is_no_boolean_leaves_the_gate_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_gate_answer_with_no_allowed_at_all_is_a_gap`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_gate_question_that_fails_is_a_gap_not_a_failure`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_gap_on_one_question_and_a_yes_on_another_still_fails`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_status_of_a_gate_answer_is_read_without_case_or_padding`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_gate_answers_are_recorded_in_the_evidence`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_cycle_asked_about_is_the_first_approved_provider_in_the_order_of_the_seed`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_providers_asked_about_differ_between_seeds`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_provider_that_is_not_approved_is_never_the_one_read`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_cycle_by_the_current_criteria_with_a_new_decision_holds`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_criteria_of_the_cycle_are_the_current_ones`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_cycle_starts_before_it_ends_and_ends_by_today`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_messages_of_a_bad_cycle_say_which_end_is_wrong`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_new_decision_is_complete`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_cycle_with_no_decision_says_so_once`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_new_decision_is_dated_after_the_one_it_replaces`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_new_decision_dated_before_the_cycle_began_fails`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_register_holds_the_date_of_the_new_decision`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_register_holds_the_outcome_of_the_new_decision`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_register_outcome_is_compared_without_case_or_padding`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_decision_of_another_provider_is_not_compared`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_answer_with_no_cycle_object_leaves_the_point_unmeasured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_cycle_question_that_fails_is_a_gap_not_a_failure`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_status_of_a_cycle_answer_is_read_without_case_or_padding`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_cycle_is_recorded_in_the_evidence`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_evidence_is_three_files_under_tp_001`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_case_table_records_the_status_of_each_question_and_no_body`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_planted_file_holds_the_date_the_provider_and_the_questions`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_observations_hold_flags_and_counts_and_no_texts`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_observations_hold_the_reason_a_point_was_not_measured`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_evidence_of_an_inconclusive_run_is_still_written`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_an_id_is_clipped_and_its_white_space_folded_in_a_message`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_many_failures_of_one_point_are_capped_in_the_rationale`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_run_that_fails_still_counts_every_step`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_pass_and_the_fail_say_the_register_needs_review`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_evidence_counts_only_evaluated_factors_of_the_categories_that_apply`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_cadence_of_one_day_is_recorded_as_one`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_the_case_table_keeps_a_reason_only_for_a_question_that_failed`
+  - `tests/unit/requirements/test_tp_001.py::test_tp_001_a_point_that_no_step_touched_is_unmeasured_and_never_held`
 
 ## APTS-TP-005
 
