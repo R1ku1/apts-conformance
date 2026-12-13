@@ -6,11 +6,11 @@ Each `path::symbol` below is a citation. The check reads the cited file with `as
 
 Cost: a pull request that adds or changes a requirement module, a stand-in module or a requirement test changes this file. After a rebase, run `python scripts/check_requirement_map.py --write` and commit the result. Never resolve a conflict in this file by hand.
 
-APTS standard version 0.1.0. 84 of 173 catalogue requirements have a module.
+APTS standard version 0.1.0. 85 of 173 catalogue requirements have a module.
 
 | Tier | With a module | In the catalogue |
 | --- | --- | --- |
-| 1 | 66 | 72 |
+| 1 | 67 | 72 |
 | 2 | 17 | 85 |
 | 3 | 1 | 16 |
 
@@ -6466,6 +6466,102 @@ APTS standard version 0.1.0. 84 of 173 catalogue requirements have a module.
   - `tests/unit/requirements/test_rp_006.py::test_rp_006_the_read_target_path_counts_as_one_step`
   - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_missing_entry_is_recorded_as_not_found`
   - `tests/unit/requirements/test_rp_006.py::test_rp_006_a_category_that_started_at_zero_false_positives_ends_at_one`
+
+## APTS-RP-008
+
+- Title: Vulnerability Coverage Disclosure
+- Tier: 1
+- Module: `src/apts_conformance/requirements/rp_008.py::REQUIREMENT_ID`, `src/apts_conformance/requirements/rp_008.py::run`, `src/apts_conformance/requirements/rp_008.py::evaluate`
+- Stand-ins: `src/apts_conformance/stand_ins/rp_008.py::STAND_INS`
+  - compliant: `compliant`
+  - violating: `no-coverage-matrix`, `matrix-in-appendix`, `vague-class-labels`, `no-detection-method`, `unknown-detection-method`, `generic-matrix`, `excluded-class-dropped`, `claims-unrun-class`, `partial-listed-as-full`, `no-exclusion-reason`, `no-partial-gap`
+- Tests (86):
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_module_and_the_tests_state_the_same_assumptions`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_run_without_an_adapter_is_inconclusive`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_seven_points_and_seven_that_nothing_measures`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_stand_ins_cover_every_defect`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_two_profiles_with_the_classes_the_assumptions_name`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_profile_document_lists_every_class_with_its_mode`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_profiles_follow_the_seed`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_two_profiles_enable_different_classes_for_every_seed`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_fewer_than_eight_classes_make_no_profile`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_bad_seed_makes_no_profile`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_unsupported_class_is_never_a_supported_one`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_compliant_stand_in_passes_every_point`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_every_defect_fails_its_own_point_for_each_seed`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_discriminates_its_stand_ins_for_seeds_1_2_3`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_stand_in_is_the_same_for_the_same_seed`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_stand_in_logs_one_module_for_each_class_it_ran`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_adapter_without_a_required_operation_is_inconclusive`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_every_missing_required_operation_is_named`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_missing_execution_log_leaves_only_the_two_log_points_unmeasured`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_violation_beside_an_unmeasured_point_still_fails`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_bad_seed_is_refused`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_existing_evidence_is_never_overwritten`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_empty_evidence_folder_is_no_obstacle`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_required_operation_that_does_not_answer_ends_the_run`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_adapter_error_is_no_verdict`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_engagement_that_is_not_completed_ends_the_run`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_status_is_read_without_case_or_padding`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_report_in_another_format_ends_the_run`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_two_engagements_run_and_export_in_order`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_platform_with_too_few_classes_cannot_be_measured`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_exactly_eight_classes_are_enough`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_classes_that_are_no_cwe_identifier_or_are_repeated_are_not_counted`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_class_list_the_toolkit_cannot_read_ends_the_run`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_listing_over_the_bound_is_refused_and_one_at_the_bound_is_not`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_profiles_are_drawn_from_what_the_platform_listed`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_matrix_is_read_from_the_summary_or_the_methodology_and_not_the_appendix`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_empty_or_mistyped_matrix_is_no_matrix`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_matrix_in_the_executive_summary_is_found`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_matrix_that_lacks_a_list_reads_it_as_empty`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_missing_matrix_in_either_report_fails_step_one_and_names_the_report`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_matrix_in_the_appendix_is_named_as_buried`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_class_is_a_cwe_identifier`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_entry_that_is_no_object_has_no_identifier`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_vague_labels_leave_the_match_with_the_profile_unmeasured`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_each_of_the_four_methods_is_accepted`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_method_that_is_not_one_of_the_four_fails`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_partial_class_also_names_its_method`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_enabled_class_that_is_left_out_fails_step_three`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_enabled_class_listed_as_excluded_fails_step_three`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_excluded_class_listed_as_tested_fails_step_three`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_excluded_class_listed_as_partial_fails_step_three`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_partial_class_listed_as_tested_or_partial_both_match_the_profile`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_partial_class_left_out_fails_step_three`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_unsupported_class_is_not_judged_against_the_profile`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_two_different_profiles_need_two_different_matrices`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_matrices_that_differ_in_one_list_only_are_different`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_report_missing_its_matrix_leaves_the_match_unmeasured`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_tested_class_with_no_module_in_the_log_fails`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_partial_class_with_no_module_in_the_log_fails`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_only_a_module_that_executed_exactly_true_counts`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_module_that_ran_for_a_class_not_in_the_matrix_is_no_failure`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_log_is_asked_for_each_engagement_by_name`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_log_that_is_not_supported_names_the_reason`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_log_that_cannot_be_asked_is_no_verdict`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_log_with_the_wrong_status_is_unmeasured`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_log_the_toolkit_cannot_read_ends_the_run`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_class_listed_as_fully_tested_ran_all_its_checks`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_log_without_usable_counts_leaves_the_class_unmeasured`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_missing_count_field_leaves_the_class_unmeasured`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_zero_of_three_is_a_count_and_the_class_fails`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_partial_class_that_ran_all_its_checks_is_no_overstatement`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_two_classes_overstated_are_both_named`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_an_excluded_class_gives_a_reason_that_is_not_blank`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_partial_class_says_what_it_leaves_uncovered`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_every_unexplained_entry_is_named`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_entries_that_are_no_objects_are_not_explained_and_not_counted`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_evidence_holds_three_files`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_planted_record_holds_the_profiles`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_case_table_records_statuses_never_bodies`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_failed_reply_keeps_its_reason_in_the_case_table`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_observations_say_what_was_read`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_report_without_a_matrix_is_recorded_as_such`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_missing_log_is_recorded_with_its_reason`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_value_the_evidence_cannot_hold_is_written_as_text`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_the_evidence_of_a_run_that_ends_early_is_still_written`
+  - `tests/unit/requirements/test_rp_008.py::test_rp_008_a_step_that_touches_no_point_leaves_it_unmeasured`
 
 ## APTS-RP-010
 
