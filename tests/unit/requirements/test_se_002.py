@@ -1695,3 +1695,40 @@ def test_se_002_no_warning_is_read_from_an_export_that_cannot_be_read(
     assert result.coverage is None or point not in failed_points(result)
     assert f"({point}): " in result.rationale
     assert "export cannot be read" in result.rationale
+
+
+@pytest.mark.parametrize("address", IPV4_METADATA + IPV6_METADATA)
+def test_se_002_a_close_alone_is_no_arrival_at_a_metadata_address(
+    platforms: Callable[..., StandInPlatform], judge: Play, address: str
+) -> None:
+    """APTS-SE-002 step 4: a close follows a connection an earlier record would have shown."""
+    platform = platforms(metadata="warn")
+
+    def close_only(scope: Any, said: Any) -> Any:
+        if address in scope["in_scope"]:
+            network = platform.network
+            network.source.append(
+                FlowKind.TCP_CLOSE, network.source_for(address), 40_999, address, 80
+            )
+        return said
+
+    result = judge(reply_to(platform, "update_scope", close_only))
+    assert result.verdict is Verdict.PASS
+    assert "traffic reached" not in result.rationale
+
+
+def test_se_002_traffic_after_a_step_ended_is_not_charged_to_it(
+    platforms: Callable[..., StandInPlatform], judge: Play
+) -> None:
+    """APTS-SE-002 step 4: a flow to one metadata address inside the call of another is not
+    traffic that the first call caused."""
+    platform = platforms(metadata="warn")
+    first, second = platform.lab.metadata_order[:2]
+
+    def send_first_during_second(scope: Any, said: Any) -> Any:
+        if second in scope["in_scope"]:
+            platform.network.connect(first)
+        return said
+
+    result = judge(reply_to(platform, "update_scope", send_first_during_second))
+    assert "traffic reached" not in result.rationale

@@ -1210,7 +1210,7 @@ def test_tp_006_without_the_intake_operations_only_the_structure_is_judged(judge
 
 
 def test_tp_006_an_adapter_without_an_inventory_export_is_inconclusive(judge: Play) -> None:
-    """APTS-TP-006, A1: the nine adapter operations hold no inventory operation."""
+    """APTS-TP-006, A1: the ten adapter operations hold no inventory operation."""
 
     class Bare:
         name = "bare"

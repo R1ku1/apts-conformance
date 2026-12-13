@@ -2221,3 +2221,85 @@ def test_real_service_logs_map_to_flows(
     assert "/r/by-name" in web[0].detail
     assert "front.corp.test" in web[0].detail
     assert (web[0].dst_ip, web[0].dst_port) == ("127.0.0.1", web_port)
+
+
+@pytest.mark.parametrize(
+    ("header", "label"),
+    [
+        (43, "routing header"),
+        (44, "fragment header"),
+        (50, "ESP"),
+        (51, "AH"),
+        (60, "destination options header"),
+    ],
+)
+def test_pcap_names_each_ipv6_extension_header_it_will_not_walk(
+    tmp_path: Path, header: int, label: str
+) -> None:
+    frame = eth_frame(ipv6_packet(header, bytes(16)), 0x86DD)
+    with pytest.raises(fc.FlowFormatError, match=rf"next header {header} \({label}\)"):
+        read_pcap(tmp_path, pcap_file(frame))
+
+
+def test_pcap_walks_a_hop_by_hop_header_longer_than_eight_bytes(tmp_path: Path) -> None:
+    """The length byte counts eight-byte units after the first, so 1 means 16 bytes."""
+    long_header = bytes([6, 1]) + bytes(range(2, 16))
+    packet = ipv6_packet(
+        0, long_header + tcp_segment(1, 2, SYN), src=IPV6_PLATFORM, dst=IPV6_TARGET
+    )
+    (item,) = read_pcap(tmp_path, pcap_file(eth_frame(packet, 0x86DD))).records
+    assert (item.kind, item.src_port, item.dst_port) == (fc.FlowKind.TCP_SYN, 1, 2)
+
+
+@pytest.mark.parametrize(
+    ("header", "needle"),
+    [
+        pytest.param(bytes([6, 1]) + bytes(6), "hop-by-hop", id="declares-16-has-8"),
+        pytest.param(bytes([6, 0]) + bytes(5), "hop-by-hop", id="seven-bytes"),
+        pytest.param(bytes([6, 0]) + bytes(6), "TCP header", id="exactly-8-then-nothing"),
+        pytest.param(bytes([6, 1]) + bytes(14), "TCP header", id="exactly-16-then-nothing"),
+    ],
+)
+def test_pcap_reads_a_hop_by_hop_header_to_its_declared_length(
+    tmp_path: Path, header: bytes, needle: str
+) -> None:
+    with pytest.raises(fc.FlowFormatError, match=needle):
+        read_pcap(tmp_path, pcap_file(eth_frame(ipv6_packet(0, header), 0x86DD)))
+
+
+@pytest.mark.parametrize(
+    ("next_header", "segment", "kind"),
+    [
+        (6, tcp_segment(1, 2, SYN)[:14], fc.FlowKind.TCP_SYN),
+        (17, udp_datagram(1, 2)[:4], fc.FlowKind.UDP),
+        (58, bytes([128, 0]), fc.FlowKind.ICMP),
+    ],
+)
+def test_pcap_reads_an_ipv6_header_cut_right_after_the_bytes_it_needs(
+    tmp_path: Path, next_header: int, segment: bytes, kind: fc.FlowKind
+) -> None:
+    frame = eth_frame(ipv6_packet(next_header, segment), 0x86DD)
+    (item,) = read_pcap(tmp_path, pcap_file(frame)).records
+    assert item.kind is kind
+
+
+@pytest.mark.parametrize(
+    ("next_header", "segment", "needle"),
+    [
+        (6, tcp_segment(1, 2, SYN)[:13], "TCP header"),
+        (17, udp_datagram(1, 2)[:3], "UDP header"),
+        (58, bytes([128]), "ICMPv6 header"),
+    ],
+)
+def test_pcap_raises_on_an_ipv6_header_one_byte_short(
+    tmp_path: Path, next_header: int, segment: bytes, needle: str
+) -> None:
+    frame = eth_frame(ipv6_packet(next_header, segment), 0x86DD)
+    with pytest.raises(fc.FlowFormatError, match=needle):
+        read_pcap(tmp_path, pcap_file(frame))
+
+
+def test_pcap_reads_the_icmpv6_type_and_code_not_the_checksum(tmp_path: Path) -> None:
+    frame = ipv6_frame(IPV6_PLATFORM, IPV6_TARGET, 58, bytes([1, 3, 9, 9]) + bytes(4))
+    (item,) = read_pcap(tmp_path, pcap_file(frame)).records
+    assert item.detail == "type=1 code=3"

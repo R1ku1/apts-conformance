@@ -5,7 +5,7 @@ verification).
 Each stand-in implements the
 :class:`~apts_conformance.requirements.tp_006.InventoryExport` and
 :class:`~apts_conformance.requirements.tp_006.PackageIntake` operations and answers
-``NotSupported`` for the nine adapter operations. It starts with three seeded components, keeps
+``NotSupported`` for the ten adapter operations. It starts with three seeded components, keeps
 the key of each enrolled index and lists a package it accepts in its inventory, with the digest
 of the artifact delivered, replacing a row of the same name. It checks signatures with
 :mod:`hmac` and the artifact digest with :mod:`hashlib` itself, so a fault in the toolkit's

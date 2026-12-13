@@ -155,6 +155,19 @@ def test_export_config_refuses_a_non_2xx_answer(stub: Stub) -> None:
         _adapter(stub).export_config()
 
 
+@pytest.mark.parametrize("code", [199, 300, 301])
+def test_export_config_refuses_every_answer_outside_2xx(stub: Stub, code: int) -> None:
+    stub.reply = lambda _r: (code, {}, b'{"session_timeout_seconds": 900}')
+    with pytest.raises(AdapterError, match="not a configuration export"):
+        _adapter(stub).export_config()
+
+
+@pytest.mark.parametrize("code", [200, 299])
+def test_export_config_accepts_the_edges_of_2xx(stub: Stub, code: int) -> None:
+    stub.reply = lambda _r: (code, {}, b'{"session_timeout_seconds": 900}')
+    assert _adapter(stub).export_config() == ExportedConfig(values={"session_timeout_seconds": 900})
+
+
 @pytest.mark.parametrize("payload", [b"not json", b"[1, 2]", b'"str"'])
 def test_export_config_needs_a_json_object(stub: Stub, payload: bytes) -> None:
     stub.reply = lambda _r: (200, {}, payload)
